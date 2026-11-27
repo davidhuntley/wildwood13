@@ -1,0 +1,270 @@
+/* Wildwood 13 rules engine (pure logic, no DOM). Works in browser (window.WW) and Node (require). */
+(function (root) {
+  'use strict';
+  const HOUSES = ['nightwood', 'thicket', 'hollow', 'meadow'];
+  const HOUSE_INFO = {
+    nightwood: { name: 'Nightwood', icon: '\u{1F319}', color: '#3d3a8c' },
+    thicket: { name: 'Thicket', icon: '\u{1F353}', color: '#a3263a' },
+    hollow: { name: 'Hollow', icon: '\u{1F344}', color: '#2f6b35' },
+    meadow: { name: 'Meadow', icon: '\u{1F33C}', color: '#b8892a' },
+  };
+  const ANIMALS = ['bear', 'wolf', 'stag', 'doe', 'fox'];
+  const RANK = { bear: 5, wolf: 4, stag: 3, doe: 2, fox: 1, rabbit: 0 };
+  const KIND_NAME = { bear: 'Bear', wolf: 'Wolf', stag: 'Stag', doe: 'Doe', fox: 'Fox', rabbit: 'Rabbit', hunter: 'Hunter', trap: 'Trap' };
+  const SET_POINTS = { fox: 40, doe: 60, stag: 80, wolf: 100, bear: 150 };
+  const SET_NAME = { fox: 'Foxes', doe: 'Does', stag: 'Stags', wolf: 'Wolves', bear: 'Bears' };
+  const RUN_POINTS = 150, DOUBLE_RUN_POINTS = 1500, RABBIT_RUN_BONUS = 10;
+  const HT_POINTS = [0, 40, 300, 600, 900];
+  const WIN_SCORE = 5000;
+
+  function buildDeck() {
+    const deck = []; let id = 0;
+    for (const h of HOUSES) {
+      for (const k of ANIMALS) for (let c = 0; c < 4; c++) deck.push({ id: id++, kind: k, house: h, rank: RANK[k] });
+      for (let c = 0; c < 2; c++) deck.push({ id: id++, kind: 'rabbit', house: h, rank: 0 });
+    }
+    for (let c = 0; c < 4; c++) deck.push({ id: id++, kind: 'hunter', house: null, rank: -1 });
+    for (let c = 0; c < 4; c++) deck.push({ id: id++, kind: 'trap', house: null, rank: -1 });
+    return deck;
+  }
+  const isWild = c => c.kind === 'hunter' || c.kind === 'trap';
+  const isCounter = c => c.rank >= 3; // Stag, Wolf, Bear
+  const cardName = c => isWild(c) ? KIND_NAME[c.kind] : KIND_NAME[c.kind] + ' of ' + HOUSE_INFO[c.house].name;
+  const cardImg = c => 'img/' + (isWild(c) ? c.kind : c.kind + '_of_' + c.house) + '.webp';
+
+  function shuffle(a, rng) {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  function mulberry32(seed) {
+    return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+
+  // ---------- Game setup ----------
+  function newGame(opts) {
+    const n = opts.players.length;
+    if (n < 2 || n > 4) throw new Error('2-4 players');
+    const rng = opts.seed != null ? mulberry32(opts.seed) : Math.random;
+    const s = {
+      n, rng, handNo: 0, dealer: opts.dealer != null ? opts.dealer : Math.floor(rng() * n),
+      players: opts.players.map(p => ({ name: p.name, human: !!p.human, score: 0, hand: [], table: [], claimed: [], used: {}, won: [], handMeld: 0, handTricks: 0 })),
+      log: [], history: [], phase: 'idle', winner: null,
+    };
+    startHand(s);
+    return s;
+  }
+  function log(s, msg) { s.log.push(msg); if (s.log.length > 200) s.log.shift(); }
+  const left = (s, p) => (p + 1) % s.n;
+
+  function startHand(s) {
+    s.handNo++;
+    const deck = shuffle(buildDeck(), s.rng);
+    for (const p of s.players) { p.hand = []; p.table = []; p.claimed = []; p.used = {}; p.won = []; p.handMeld = 0; p.handTricks = 0; }
+    // Deal 3-2-3-2-3 starting left of dealer
+    for (const packet of [3, 2, 3, 2, 3]) {
+      for (let i = 1; i <= s.n; i++) {
+        const p = s.players[(s.dealer + i) % s.n];
+        for (let k = 0; k < packet; k++) p.hand.push(deck.pop());
+      }
+    }
+    // Turn up trump; Hunter/Trap go back into the middle of the deck and we flip again
+    let t = deck.pop(); s.reflips = 0;
+    while (isWild(t)) {
+      const mid = Math.floor(deck.length / 2);
+      deck.splice(mid, 0, t); s.reflips++;
+      log(s, KIND_NAME[t.kind] + ' turned up for trump - shuffled back into the middle of the deck.');
+      t = deck.pop();
+    }
+    s.trumpCard = t; s.trump = t.house; s.stock = deck; // stock: top = end of array
+    s.leader = left(s, s.dealer); s.trick = []; s.lastTrick = null;
+    log(s, `Hand ${s.handNo}: ${s.players[s.dealer].name} deals. Trump is ${HOUSE_INFO[s.trump].name} (${cardName(t)}).`);
+    beginMeldPhase(s);
+  }
+  function cardsLeftToDraw(s) { return s.stock.length + (s.trumpCard ? 1 : 0); }
+
+  function beginMeldPhase(s) {
+    s.phase = 'meld';
+    s.meldOrder = []; for (let i = 0; i < s.n; i++) s.meldOrder.push((s.leader + i) % s.n);
+    s.meldTurn = s.meldOrder.shift();
+  }
+  function finishMeld(s, p) {
+    if (s.phase !== 'meld' || p !== s.meldTurn) throw new Error('not your meld turn');
+    if (s.meldOrder.length) { s.meldTurn = s.meldOrder.shift(); return; }
+    s.meldTurn = null; s.phase = 'play'; s.turn = s.leader; s.trick = [];
+  }
+
+  // ---------- Trick logic ----------
+  function beats(a, b, trump) {
+    if (isWild(a)) return false;
+    if (isWild(b)) return true;
+    if (a.house === b.house) return a.rank > b.rank; // identical card: first played wins
+    return a.house === trump;
+  }
+  function ledHouse(trick) { const r = trick.find(t => !isWild(t.card)); return r ? r.card.house : null; }
+  function trickWinnerIndex(trick, trump) {
+    let w = -1;
+    for (let i = 0; i < trick.length; i++) {
+      const c = trick[i].card; if (isWild(c)) continue;
+      if (w < 0 || beats(c, trick[w].card, trump)) w = i;
+    }
+    return w < 0 ? 0 : w; // all Hunters/Traps: the leader takes it
+  }
+  function poolOf(s, p) { const P = s.players[p]; return P.hand.concat(P.table); }
+  function legalPlays(s, p) {
+    const pool = poolOf(s, p);
+    const wild = pool.filter(isWild), real = pool.filter(c => !isWild(c));
+    const led = ledHouse(s.trick);
+    if (!led) return pool.slice();
+    const w = s.trick[trickWinnerIndex(s.trick, s.trump)].card;
+    let cand = real.filter(c => c.house === led);
+    if (!cand.length) cand = real.filter(c => c.house === s.trump);
+    if (!cand.length) cand = real;
+    const beaters = cand.filter(c => beats(c, w, s.trump));
+    if (beaters.length) cand = beaters;
+    return cand.concat(wild);
+  }
+  function playCard(s, p, cardId) {
+    if (s.phase !== 'play' || s.turn !== p) throw new Error('not your turn');
+    const legal = legalPlays(s, p);
+    const card = legal.find(c => c.id === cardId);
+    if (!card) throw new Error('illegal play');
+    const P = s.players[p];
+    let i = P.hand.findIndex(c => c.id === cardId);
+    if (i >= 0) P.hand.splice(i, 1); else { i = P.table.findIndex(c => c.id === cardId); P.table.splice(i, 1); }
+    s.trick.push({ p, card });
+    if (s.trick.length < s.n) { s.turn = left(s, p); return { done: false }; }
+    // resolve
+    const wi = trickWinnerIndex(s.trick, s.trump), winner = s.trick[wi].p;
+    s.players[winner].won.push(...s.trick.map(t => t.card));
+    s.lastTrick = { cards: s.trick.slice(), winner };
+    log(s, `${s.players[winner].name} wins the trick with ${cardName(s.trick[wi].card)}.`);
+    s.trick = []; s.leader = winner; s.turn = null;
+    if (cardsLeftToDraw(s) > 0) {
+      if (cardsLeftToDraw(s) === s.n) { s.phase = 'choose'; s.chooser = winner; return { done: true, winner }; }
+      drawRound(s, winner, null); beginMeldPhase(s);
+    } else if (s.players.every(P => P.hand.length + P.table.length === 0)) {
+      endHand(s);
+    } else { s.phase = 'play'; s.turn = winner; }
+    return { done: true, winner };
+  }
+  function drawRound(s, winner, choice) {
+    for (let i = 0; i < s.n; i++) {
+      const P = s.players[(winner + i) % s.n];
+      let c;
+      if (i === 0 && choice === 'trump') { c = s.trumpCard; s.trumpCard = null; }
+      else if (s.stock.length) c = s.stock.pop();
+      else { c = s.trumpCard; s.trumpCard = null; }
+      P.hand.push(c);
+    }
+  }
+  // Final deal: trick winner chooses the top card or the face-up trump card.
+  function chooseFinal(s, p, choice) {
+    if (s.phase !== 'choose' || p !== s.chooser) throw new Error('not your choice');
+    log(s, `${s.players[p].name} takes the ${choice === 'trump' ? 'trump card (' + cardName(s.trumpCard) + ')' : 'top card'} on the last deal.`);
+    drawRound(s, p, choice === 'trump' ? 'trump' : 'top'); s.chooser = null;
+    beginMeldPhase(s);
+  }
+  function endHand(s) {
+    const rows = [];
+    for (const P of s.players) {
+      P.handTricks = P.won.filter(isCounter).length * 10;
+      P.score += P.handMeld + P.handTricks;
+      rows.push({ name: P.name, meld: P.handMeld, tricks: P.handTricks, total: P.score });
+    }
+    s.history.push({ hand: s.handNo, rows });
+    log(s, `Hand ${s.handNo} over.`);
+    const best = Math.max(...s.players.map(P => P.score));
+    if (best >= WIN_SCORE) {
+      s.phase = 'gameover';
+      s.winner = s.players.findIndex(P => P.score === best);
+      log(s, `${s.players[s.winner].name} wins the game with ${best}!`);
+    } else s.phase = 'handover';
+  }
+  function nextHand(s) { if (s.phase !== 'handover') throw new Error('hand not over'); s.dealer = left(s, s.dealer); startHand(s); }
+
+  // ---------- Meld ----------
+  // A meld must use at least one card from the hand. Cards already on the table can be reused
+  // in a different kind of meld, but never twice in the same kind (family).
+  function pick(pool, specs, usedSet, inHand) {
+    const chosen = [];
+    const slots = [];
+    for (const sp of specs) {
+      const cand = pool.filter(c => c.kind === sp.kind && c.house === sp.house && !usedSet.has(c.id) && !chosen.includes(c));
+      if (cand.length < sp.count) return null;
+      cand.sort((a, b) => (inHand(a) ? 1 : 0) - (inHand(b) ? 1 : 0)); // prefer table cards
+      const take = cand.slice(0, sp.count); chosen.push(...take);
+      slots.push({ take, spare: cand.slice(sp.count) });
+    }
+    if (!chosen.some(inHand)) {
+      for (const sl of slots) {
+        const h = sl.spare.find(inHand);
+        if (h) { chosen[chosen.indexOf(sl.take[0])] = h; return chosen; }
+      }
+      return null;
+    }
+    return chosen;
+  }
+  function meldOptions(s, p) {
+    const P = s.players[p];
+    const pool = poolOf(s, p);
+    const handIds = new Set(P.hand.map(c => c.id));
+    const inHand = c => handIds.has(c.id);
+    const used = f => P.used[f] || new Set();
+    const opts = [];
+    const add = (o) => { o.handCount = o.cards.filter(inHand).length; if (o.handCount > 0) opts.push(o); };
+    for (const h of HOUSES) {
+      const HN = HOUSE_INFO[h].name;
+      // Runs (with optional Rabbits of the same house, +10 each)
+      for (const dbl of [2, 1]) {
+        const cards = pick(pool, ANIMALS.map(k => ({ kind: k, house: h, count: dbl })), used('run:' + h), inHand);
+        if (!cards) continue;
+        const rabbits = pool.filter(c => c.kind === 'rabbit' && c.house === h && !used('rr:' + h).has(c.id));
+        const pts = (dbl === 2 ? DOUBLE_RUN_POINTS : RUN_POINTS) + rabbits.length * RABBIT_RUN_BONUS;
+        add({ key: `run${dbl}:${h}`, type: 'run', family: 'run:' + h, house: h, label: (dbl === 2 ? 'Double Run of ' : 'Run of ') + HN + (rabbits.length ? ` + ${rabbits.length} Rabbit${rabbits.length > 1 ? 's' : ''}` : ''), points: pts, cards: cards.concat(rabbits), rabbits });
+      }
+      // Rabbit added onto a run already laid
+      if (P.claimed.some(m => m.type === 'run' && m.house === h)) {
+        const rb = P.hand.filter(c => c.kind === 'rabbit' && c.house === h && !used('rr:' + h).has(c.id));
+        if (rb.length) add({ key: 'rabbit:' + h, type: 'rabbit', family: 'rr:' + h, house: h, label: `Rabbit${rb.length > 1 ? 's' : ''} added to ${HN} Run`, points: rb.length * RABBIT_RUN_BONUS, cards: rb });
+      }
+      // Doe + Stag of the same house
+      const pc = pick(pool, [{ kind: 'doe', house: h, count: 1 }, { kind: 'stag', house: h, count: 1 }], used('pair:' + h), inHand);
+      if (pc) add({ key: 'pair:' + h, type: 'pair', family: 'pair:' + h, house: h, label: `Doe & Stag of ${HN}${h === s.trump ? ' (trump)' : ''}`, points: h === s.trump ? 40 : 20, cards: pc });
+    }
+    // One (or two) of each house of the same animal
+    for (const k of ANIMALS) {
+      for (const dbl of [2, 1]) {
+        const cards = pick(pool, HOUSES.map(h => ({ kind: k, house: h, count: dbl })), used('set:' + k), inHand);
+        if (cards) add({ key: `set${dbl}:${k}`, type: 'set', family: 'set:' + k, label: (dbl === 2 ? 'Double ' : '') + SET_NAME[k] + ' (one of each house' + (dbl === 2 ? ' x2' : '') + ')', points: SET_POINTS[k] * (dbl === 2 ? 10 : 1), cards });
+      }
+    }
+    // Hunter + Trap pairs
+    for (let k = 4; k >= 1; k--) {
+      const cards = pick(pool, [{ kind: 'hunter', house: null, count: k }, { kind: 'trap', house: null, count: k }], used('ht'), inHand);
+      if (cards) add({ key: 'ht' + k, type: 'ht', family: 'ht', label: k === 1 ? 'Hunter & Trap' : `${k} Hunter & Trap pairs`, points: HT_POINTS[k], cards });
+    }
+    opts.sort((a, b) => b.points - a.points);
+    return opts;
+  }
+  function layMeld(s, p, key) {
+    if (s.phase !== 'meld' || p !== s.meldTurn) throw new Error('not your meld turn');
+    const o = meldOptions(s, p).find(x => x.key === key);
+    if (!o) throw new Error('meld not available');
+    const P = s.players[p];
+    for (const c of o.cards) {
+      const i = P.hand.findIndex(x => x.id === c.id);
+      if (i >= 0) { P.hand.splice(i, 1); P.table.push(c); }
+    }
+    const mark = (f, cs) => { if (!P.used[f]) P.used[f] = new Set(); cs.forEach(c => P.used[f].add(c.id)); };
+    if (o.type === 'run') { mark(o.family, o.cards.filter(c => c.kind !== 'rabbit')); mark('rr:' + o.house, o.rabbits); }
+    else mark(o.family, o.cards);
+    P.claimed.push({ type: o.type, house: o.house, label: o.label, points: o.points, ids: o.cards.map(c => c.id) });
+    P.handMeld += o.points;
+    log(s, `${P.name} melds ${o.label} for ${o.points}.`);
+    return o;
+  }
+
+  const api = { HOUSES, HOUSE_INFO, ANIMALS, RANK, KIND_NAME, SET_POINTS, HT_POINTS, WIN_SCORE, buildDeck, isWild, isCounter, cardName, cardImg, shuffle, mulberry32,
+    newGame, startHand, nextHand, beginMeldPhase, finishMeld, beats, ledHouse, trickWinnerIndex, legalPlays, playCard, chooseFinal, endHand, meldOptions, layMeld, poolOf, cardsLeftToDraw };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WW = api;
+})(typeof window !== 'undefined' ? window : globalThis);

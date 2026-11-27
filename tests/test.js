@@ -1,0 +1,145 @@
+const assert = require('assert');
+const WW = require('../engine.js');
+let id = 1000;
+const C = (kind, house) => ({ id: id++, kind, house: house || null, rank: house ? WW.RANK[kind] : -1 });
+function table(handSets, trump, trick) {
+  const s = WW.newGame({ players: handSets.map((_, i) => ({ name: 'P' + i })), seed: 1 });
+  s.trump = trump; s.phase = 'play';
+  handSets.forEach((h, i) => { s.players[i].hand = h; s.players[i].table = []; s.players[i].claimed = []; s.players[i].used = {}; s.players[i].handMeld = 0; });
+  s.trick = trick || []; s.turn = (s.trick.length) % handSets.length;
+  return s;
+}
+const names = cs => cs.map(c => c.kind + (c.house ? '/' + c.house[0] : '')).sort().join(',');
+let passed = 0; const t = (n, f) => { f(); passed++; console.log('ok -', n); };
+
+t('deck is 96 cards with right counts', () => {
+  const d = WW.buildDeck(); assert.equal(d.length, 96);
+  assert.equal(d.filter(c => c.kind === 'rabbit').length, 8);
+  assert.equal(d.filter(c => c.kind === 'hunter').length, 4);
+  assert.equal(d.filter(c => c.kind === 'trap').length, 4);
+  assert.equal(d.filter(c => c.kind === 'bear' && c.house === 'hollow').length, 4);
+});
+t('deal gives 13 each and trump is never Hunter/Trap', () => {
+  for (let seed = 0; seed < 300; seed++) {
+    const s = WW.newGame({ players: [{ name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 'd' }], seed });
+    s.players.forEach(P => assert.equal(P.hand.length, 13));
+    assert.ok(!WW.isWild(s.trumpCard)); assert.equal(s.stock.length, 96 - 52 - 1);
+  }
+});
+t('leader may play anything', () => {
+  const s = table([[C('fox', 'meadow'), C('bear', 'hollow'), C('hunter')], [C('fox', 'hollow')]], 'thicket');
+  assert.equal(WW.legalPlays(s, 0).length, 3);
+});
+t('must follow and beat if able', () => {
+  const lead = C('stag', 'hollow');
+  const s = table([[], [C('fox', 'hollow'), C('bear', 'hollow'), C('wolf', 'thicket'), C('trap')]], 'thicket', [{ p: 0, card: lead }]);
+  s.turn = 1; assert.equal(names(WW.legalPlays(s, 1)), 'bear/h,trap');
+});
+t('follow suit but cannot beat: any of the led house', () => {
+  const s = table([[], [C('fox', 'hollow'), C('doe', 'hollow'), C('bear', 'thicket')]], 'thicket', [{ p: 0, card: C('wolf', 'hollow') }]);
+  s.turn = 1; assert.equal(names(WW.legalPlays(s, 1)), 'doe/h,fox/h');
+});
+t('identical card does not beat (first played wins)', () => {
+  const s = table([[], [C('wolf', 'hollow'), C('fox', 'hollow')]], 'thicket', [{ p: 0, card: C('wolf', 'hollow') }]);
+  s.turn = 1; assert.equal(names(WW.legalPlays(s, 1)), 'fox/h,wolf/h');
+  const trick = [{ p: 0, card: C('wolf', 'hollow') }, { p: 1, card: C('wolf', 'hollow') }];
+  assert.equal(WW.trickWinnerIndex(trick, 'thicket'), 0);
+});
+t('void in led house must trump', () => {
+  const s = table([[], [C('rabbit', 'thicket'), C('bear', 'meadow')]], 'thicket', [{ p: 0, card: C('bear', 'hollow') }]);
+  s.turn = 1; assert.equal(names(WW.legalPlays(s, 1)), 'rabbit/t');
+});
+t('a trump Rabbit beats a non-trump Bear', () => {
+  assert.equal(WW.trickWinnerIndex([{ p: 0, card: C('bear', 'hollow') }, { p: 1, card: C('rabbit', 'thicket') }], 'thicket'), 1);
+});
+t('must over-trump if already trumped and void', () => {
+  const s = table([[], [], [C('doe', 'thicket'), C('wolf', 'thicket'), C('bear', 'meadow')]], 'thicket',
+    [{ p: 0, card: C('fox', 'hollow') }, { p: 1, card: C('stag', 'thicket') }]);
+  s.turn = 2; assert.equal(names(WW.legalPlays(s, 2)), 'wolf/t');
+});
+t('void in led house and trump: anything', () => {
+  const s = table([[], [C('fox', 'meadow'), C('bear', 'nightwood')]], 'thicket', [{ p: 0, card: C('fox', 'hollow') }]);
+  s.turn = 1; assert.equal(WW.legalPlays(s, 1).length, 2);
+});
+t('Hunter/Trap always legal and always lose', () => {
+  const s = table([[], [C('bear', 'hollow'), C('hunter')]], 'thicket', [{ p: 0, card: C('fox', 'hollow') }]);
+  s.turn = 1; assert.equal(names(WW.legalPlays(s, 1)), 'bear/h,hunter');
+  assert.equal(WW.trickWinnerIndex([{ p: 0, card: C('fox', 'hollow') }, { p: 1, card: C('trap') }], 'thicket'), 0);
+});
+t('Hunter led: next real card sets the led house', () => {
+  const trick = [{ p: 0, card: C('hunter') }, { p: 1, card: C('fox', 'meadow') }];
+  assert.equal(WW.ledHouse(trick), 'meadow');
+  const s = table([[], [], [C('doe', 'meadow'), C('bear', 'hollow')]], 'thicket', trick);
+  s.turn = 2; assert.equal(names(WW.legalPlays(s, 2)), 'doe/m');
+  assert.equal(WW.trickWinnerIndex(trick, 'thicket'), 1);
+  assert.equal(WW.trickWinnerIndex([{ p: 0, card: C('hunter') }, { p: 1, card: C('trap') }], 'thicket'), 0);
+});
+t('table (meld) cards are playable and count for following', () => {
+  const s = table([[], [C('fox', 'meadow')]], 'thicket', [{ p: 0, card: C('fox', 'hollow') }]);
+  s.players[1].table = [C('bear', 'hollow')]; s.turn = 1;
+  assert.equal(names(WW.legalPlays(s, 1)), 'bear/h');
+});
+
+function meldState(hand, trump, tableCards) {
+  const s = table([hand, []], trump); s.phase = 'meld'; s.meldTurn = 0; s.meldOrder = [1];
+  if (tableCards) s.players[0].table = tableCards;
+  return s;
+}
+const optPts = (s, key) => (WW.meldOptions(s, 0).find(o => o.key === key) || {}).points;
+const run = h => WW.ANIMALS.map(k => C(k, h));
+const set = k => WW.HOUSES.map(h => C(k, h));
+t('run 150, double run 1500, rabbits +10 each', () => {
+  assert.equal(optPts(meldState(run('hollow'), 'thicket'), 'run1:hollow'), 150);
+  assert.equal(optPts(meldState(run('hollow').concat(run('hollow')), 'thicket'), 'run2:hollow'), 1500);
+  assert.equal(optPts(meldState(run('hollow').concat([C('rabbit', 'hollow'), C('rabbit', 'hollow')]), 'thicket'), 'run1:hollow'), 170);
+  assert.equal(optPts(meldState(run('hollow').concat(run('hollow'), [C('rabbit', 'hollow')]), 'thicket'), 'run2:hollow'), 1510);
+});
+t('sets: Foxes 40/400, Does 60/600, Stags 80/800, Wolves 100/1000, Bears 150/1500', () => {
+  const exp = { fox: [40, 400], doe: [60, 600], stag: [80, 800], wolf: [100, 1000], bear: [150, 1500] };
+  for (const k in exp) {
+    assert.equal(optPts(meldState(set(k), 'thicket'), 'set1:' + k), exp[k][0], k);
+    assert.equal(optPts(meldState(set(k).concat(set(k)), 'thicket'), 'set2:' + k), exp[k][1], k + ' double');
+  }
+});
+t('Doe+Stag 20, 40 in trump', () => {
+  assert.equal(optPts(meldState([C('doe', 'meadow'), C('stag', 'meadow')], 'thicket'), 'pair:meadow'), 20);
+  assert.equal(optPts(meldState([C('doe', 'meadow'), C('stag', 'meadow')], 'meadow'), 'pair:meadow'), 40);
+  assert.equal(optPts(meldState([C('doe', 'meadow'), C('stag', 'hollow')], 'meadow'), 'pair:meadow'), undefined);
+});
+t('Hunter & Trap 40 / 300 / 600 / 900', () => {
+  const ht = k => { const a = []; for (let i = 0; i < k; i++) a.push(C('hunter'), C('trap')); return a; };
+  [40, 300, 600, 900].forEach((v, i) => assert.equal(optPts(meldState(ht(i + 1), 'thicket'), 'ht' + (i + 1)), v));
+  assert.equal(optPts(meldState([C('hunter'), C('hunter')], 'thicket'), 'ht1'), undefined);
+});
+t('a card can count in several melds of different kinds, but not the same kind twice', () => {
+  // Bear of Hollow used in a run, then in a Bear set
+  const s = meldState(run('hollow').concat([C('bear', 'nightwood'), C('bear', 'thicket'), C('bear', 'meadow')]), 'thicket');
+  WW.layMeld(s, 0, 'run1:hollow');
+  assert.equal(optPts(s, 'set1:bear'), 150);
+  WW.layMeld(s, 0, 'set1:bear');
+  assert.equal(s.players[0].handMeld, 300);
+  assert.equal(WW.meldOptions(s, 0).find(o => o.key === 'run1:hollow'), undefined);
+  // Doe+Stag pair from cards already in the run: no hand card -> not allowed
+  assert.equal(optPts(s, 'pair:hollow'), undefined);
+  s.players[0].hand.push(C('doe', 'hollow'));
+  assert.equal(optPts(s, 'pair:hollow'), 20);
+});
+t('rabbit can be added to a run laid earlier', () => {
+  const s = meldState(run('meadow'), 'thicket'); WW.layMeld(s, 0, 'run1:meadow');
+  s.players[0].hand.push(C('rabbit', 'meadow'));
+  assert.equal(optPts(s, 'rabbit:meadow'), 10);
+  WW.layMeld(s, 0, 'rabbit:meadow'); assert.equal(s.players[0].handMeld, 160);
+  assert.equal(optPts(s, 'rabbit:meadow'), undefined);
+});
+t('meld needs at least one card from hand', () => {
+  const s = meldState([], 'thicket', set('fox')); assert.equal(WW.meldOptions(s, 0).length, 0);
+});
+t('final deal: winner may take the trump card', () => {
+  const s = WW.newGame({ players: [{ name: 'a' }, { name: 'b' }], seed: 5 });
+  s.stock = s.stock.slice(-1); s.phase = 'choose'; s.chooser = 1; const tc = s.trumpCard;
+  s.players.forEach(P => P.hand.pop());
+  WW.chooseFinal(s, 1, 'trump');
+  assert.ok(s.players[1].hand.includes(tc)); assert.equal(s.trumpCard, null); assert.equal(s.stock.length, 0);
+  assert.equal(s.phase, 'meld');
+});
+console.log(`\n${passed} tests passed`);

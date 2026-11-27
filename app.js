@@ -1,0 +1,253 @@
+/* Wildwood 13 browser UI */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const HI = WW.HOUSE_INFO;
+  const ME = 0;
+  const AI_NAMES = ['Fern', 'Bramble', 'Hazel'];
+  const SAVE_KEY = 'wildwood13-save-v1';
+  let s = null, nPlayers = 3, timer = null;
+  const ui = { showTrick: null, newIds: new Set(), flash: '' };
+
+  // ---------- persistence ----------
+  function save() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(s, (k, v) => k === 'rng' ? undefined : (v instanceof Set ? { __set: [...v] } : v))); } catch (e) {}
+  }
+  function load() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null;
+      const g = JSON.parse(raw, (k, v) => (v && v.__set) ? new Set(v.__set) : v);
+      g.rng = Math.random; return g.phase && g.phase !== 'gameover' ? g : null;
+    } catch (e) { return null; }
+  }
+
+  // ---------- helpers ----------
+  const houseOrder = h => h === s.trump ? -1 : WW.HOUSES.indexOf(h);
+  function sortCards(cs) {
+    return cs.slice().sort((a, b) => {
+      if (WW.isWild(a) !== WW.isWild(b)) return WW.isWild(a) ? 1 : -1;
+      if (WW.isWild(a)) return a.kind.localeCompare(b.kind);
+      return houseOrder(a.house) - houseOrder(b.house) || b.rank - a.rank;
+    });
+  }
+  function cardEl(c, cls) {
+    const d = document.createElement('div'); d.className = 'card' + (cls ? ' ' + cls : '');
+    const im = document.createElement('img'); im.src = WW.cardImg(c); im.alt = WW.cardName(c); im.title = WW.cardName(c); im.draggable = false;
+    d.appendChild(im); d.dataset.id = c.id; return d;
+  }
+  const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  const pname = p => p === ME ? 'You' : s.players[p].name;
+
+  // ---------- modal ----------
+  function openModal(html, onReady) {
+    $('sheet').innerHTML = html; $('modal').hidden = false;
+    $('sheet').querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
+    if (onReady) onReady($('sheet'));
+  }
+  function closeModal() { $('modal').hidden = true; $('sheet').innerHTML = ''; }
+  function openRules() { openModal($('rulesTpl').innerHTML); }
+  document.addEventListener('click', e => { const o = e.target.closest('[data-open="rules"]'); if (o) openRules(); });
+
+  // ---------- render ----------
+  function render() {
+    if (!s) return;
+    const active = s.phase === 'play' ? s.turn : s.phase === 'meld' ? s.meldTurn : s.phase === 'choose' ? s.chooser : null;
+    // scores
+    $('scores').innerHTML = s.players.map((P, i) => `<div class="score ${i === active ? 'turn' : ''}">${esc(i === ME ? 'You' : P.name)} <b>${P.score.toLocaleString()}</b>${P.handMeld && s.phase !== 'handover' && s.phase !== 'gameover' ? ` <span style="opacity:.7">+${P.handMeld}</span>` : ''}</div>`).join('');
+    // opponents
+    const opp = $('opponents'); opp.innerHTML = '';
+    for (let i = 1; i < s.n; i++) {
+      const P = s.players[i];
+      const d = document.createElement('div'); d.className = 'opp' + (i === active ? ' turn' : '');
+      d.innerHTML = `<div class="opp-head"><b>${esc(P.name)}${i === s.dealer ? ' <span class="cnt">(dealer)</span>' : ''}</b><span class="cnt">${P.hand.length} in hand · meld ${P.handMeld}</span></div>`;
+      const backs = document.createElement('div'); backs.className = 'backs';
+      for (let k = 0; k < P.hand.length; k++) { const im = document.createElement('img'); im.src = 'img/card_back.webp'; im.alt = ''; backs.appendChild(im); }
+      d.appendChild(backs);
+      if (P.table.length) { const t = document.createElement('div'); t.className = 'cards'; sortCards(P.table).forEach(c => t.appendChild(cardEl(c, 'sm'))); d.appendChild(t); }
+      opp.appendChild(d);
+    }
+    // deck + trump
+    const left = s.stock.length;
+    $('deckStack').querySelector('.deck-back').style.visibility = left ? 'visible' : 'hidden';
+    $('deckCount').textContent = left ? left : '';
+    const ti = $('trumpImg');
+    if (s.trumpCard) { ti.src = WW.cardImg(s.trumpCard); ti.style.visibility = 'visible'; ti.title = WW.cardName(s.trumpCard); } else ti.style.visibility = 'hidden';
+    $('trumpLabel').innerHTML = `Trump: ${HI[s.trump].icon} <b>${HI[s.trump].name}</b>`;
+    // trick
+    const tr = $('trick'); tr.innerHTML = '';
+    const shown = ui.showTrick ? ui.showTrick.cards : s.trick;
+    const win = ui.showTrick ? ui.showTrick.cards.findIndex(t => t.p === ui.showTrick.winner) : -1;
+    shown.forEach((t, i) => {
+      const w = document.createElement('div'); w.className = 'played' + (i === win ? ' win' : '') + (!ui.showTrick && i === shown.length - 1 && shown.length !== ui.lastLen ? ' fresh' : '');
+      w.appendChild(cardEl(t.card)); const l = document.createElement('div'); l.textContent = pname(t.p); w.appendChild(l); tr.appendChild(w);
+    });
+    ui.lastLen = ui.showTrick ? -1 : shown.length;
+    if (!shown.length) tr.innerHTML = `<div style="opacity:.45;font-style:italic;font-size:14px">${s.phase === 'play' ? pname(s.turn) + (s.turn === ME ? ' lead' : ' leads') : ''}</div>`;
+    // me
+    const P = s.players[ME];
+    $('meName').innerHTML = `<b>${esc(P.name)}</b>${s.dealer === ME ? ' (dealer)' : ''}`;
+    $('meMeld').textContent = `Meld this hand: ${P.handMeld} · Tricks: ${P.won.filter(WW.isCounter).length * 10}`;
+    const myTurn = s.phase === 'play' && s.turn === ME && !ui.showTrick;
+    const legal = myTurn ? new Set(WW.legalPlays(s, ME).map(c => c.id)) : new Set();
+    const hand = $('myHand'), tab = $('myTable'); hand.innerHTML = ''; tab.innerHTML = '';
+    hand.classList.toggle('myturn', myTurn); tab.classList.toggle('myturn', myTurn);
+    for (const c of sortCards(P.hand)) hand.appendChild(cardEl(c, (legal.has(c.id) ? 'legal ' : '') + (ui.newIds.has(c.id) ? 'new' : '')));
+    for (const c of sortCards(P.table)) tab.appendChild(cardEl(c, 'sm' + (legal.has(c.id) ? ' legal' : '')));
+    tab.parentElement.querySelector('.row-label').style.display = P.table.length ? '' : 'none';
+    const meldTurn = s.phase === 'meld' && s.meldTurn === ME;
+    $('meldBtn').hidden = !meldTurn;
+    // status
+    let st = ui.flash;
+    if (!st) {
+      if (ui.showTrick) st = `<b>${pname(ui.showTrick.winner)}</b> ${ui.showTrick.winner === ME ? 'win' : 'wins'} the trick`;
+      else if (myTurn) {
+        const led = WW.ledHouse(s.trick);
+        st = s.trick.length ? `Your turn${led ? ` · ${HI[led].icon} ${HI[led].name} was led` : ''}. Gold cards are legal.` : 'Your lead. Play any card.';
+      } else if (meldTurn) st = 'Your meld. Lay down melds, then tap <b>Done</b>.';
+      else if (s.phase === 'play') st = `${pname(s.turn)} is thinking...`;
+      else if (s.phase === 'meld') st = `${pname(s.meldTurn)} is checking for meld...`;
+      else if (s.phase === 'choose') st = s.chooser === ME ? 'Last deal: pick the top card or the trump card.' : `${pname(s.chooser)} is choosing the last card...`;
+    }
+    $('status').innerHTML = st;
+  }
+
+  // ---------- flow ----------
+  function later(fn, ms) { clearTimeout(timer); timer = setTimeout(fn, ms); }
+  function advance() {
+    save(); render();
+    if (!s || ui.showTrick) return;
+    if (s.phase === 'meld') {
+      if (s.meldTurn === ME) {
+        if (!WW.meldOptions(s, ME).length) { WW.finishMeld(s, ME); return advance(); }
+        return openMeldPicker();
+      }
+      return later(() => {
+        const p = s.meldTurn, laid = WWAI.chooseMelds(s, p);
+        WW.finishMeld(s, p);
+        if (laid.length) {
+          ui.flash = `<b>${esc(s.players[p].name)}</b> melds ${laid.map(o => esc(o.label) + ' (' + o.points + ')').join(', ')}`;
+          save(); render(); later(() => { ui.flash = ''; advance(); }, 1700);
+        } else advance();
+      }, 250);
+    }
+    if (s.phase === 'play') {
+      if (s.turn === ME) return; // wait for click
+      return later(() => doPlay(s.turn, WWAI.choosePlay(s, s.turn)), 650);
+    }
+    if (s.phase === 'choose') {
+      if (s.chooser === ME) return openChoose();
+      return later(() => doChoose(s.chooser, WWAI.chooseFinal(s, s.chooser)), 900);
+    }
+    if (s.phase === 'handover' || s.phase === 'gameover') return showHandSummary();
+  }
+  function doPlay(p, id) {
+    const before = new Set(s.players[ME].hand.map(c => c.id));
+    const trickCards = s.trick.slice();
+    const card = WW.poolOf(s, p).find(c => c.id === id);
+    const r = WW.playCard(s, p, id);
+    if (p === ME) ui.newIds.clear();
+    if (r.done) {
+      ui.showTrick = { cards: trickCards.concat([{ p, card }]), winner: r.winner };
+      ui.newIds = new Set(s.players[ME].hand.filter(c => !before.has(c.id) && c.id !== id).map(c => c.id));
+      save(); render();
+      later(() => { ui.showTrick = null; advance(); }, 1400);
+    } else advance();
+  }
+  function doChoose(p, choice) {
+    const before = new Set(s.players[ME].hand.map(c => c.id));
+    WW.chooseFinal(s, p, choice);
+    ui.newIds = new Set(s.players[ME].hand.filter(c => !before.has(c.id)).map(c => c.id));
+    ui.flash = `${p === ME ? 'You take' : esc(s.players[p].name) + ' takes'} the ${choice === 'trump' ? 'trump card' : 'top card'}.`;
+    render(); later(() => { ui.flash = ''; advance(); }, 1200);
+  }
+
+  // human input
+  function onCardClick(e) {
+    const el = e.target.closest('.card.legal'); if (!el) return;
+    if (!(s.phase === 'play' && s.turn === ME) || ui.showTrick) return;
+    doPlay(ME, +el.dataset.id);
+  }
+  $('myHand').addEventListener('click', onCardClick);
+  $('myTable').addEventListener('click', onCardClick);
+  $('meldBtn').onclick = openMeldPicker;
+
+  function openMeldPicker() {
+    if (!(s.phase === 'meld' && s.meldTurn === ME)) return;
+    const opts = WW.meldOptions(s, ME);
+    const P = s.players[ME];
+    const html = `<h2>Lay down meld</h2>
+      <p style="margin:0 0 10px;font-size:14px;opacity:.85">Meld this hand so far: <b>${P.handMeld}</b>. Laid cards stay on the table and can still be played.${P.claimed.length ? '<br><span class="claimed">Already laid: ' + P.claimed.map(m => esc(m.label)).join(' · ') + '</span>' : ''}</p>
+      <div id="meldList">${opts.length ? '' : '<p>No more melds available.</p>'}</div>
+      <div class="btnrow"><button class="ghost" id="mClose">Look at my cards</button>${opts.length ? '<button class="ghost" id="mAll">Lay all best</button>' : ''}<button class="primary" id="mDone">Done</button></div>`;
+    openModal(html, sh => {
+      const list = sh.querySelector('#meldList');
+      opts.forEach(o => {
+        const row = document.createElement('div'); row.className = 'meld-opt';
+        row.innerHTML = `<div class="info"><div>${esc(o.label)}</div><div class="pts">${o.points}</div></div>`;
+        const cs = document.createElement('div'); cs.className = 'cards'; o.cards.forEach(c => cs.appendChild(cardEl(c, P.table.some(t => t.id === c.id) ? '' : 'new'))); row.appendChild(cs);
+        const b = document.createElement('button'); b.className = 'primary'; b.textContent = 'Lay'; b.onclick = () => { WW.layMeld(s, ME, o.key); save(); render(); openMeldPicker(); };
+        row.appendChild(b); list.appendChild(row);
+      });
+      sh.querySelector('#mClose').onclick = closeModal;
+      const all = sh.querySelector('#mAll');
+      if (all) all.onclick = () => { for (let g = 0; g < 30; g++) { const o = WW.meldOptions(s, ME)[0]; if (!o) break; WW.layMeld(s, ME, o.key); } save(); render(); openMeldPicker(); };
+      sh.querySelector('#mDone').onclick = () => { closeModal(); WW.finishMeld(s, ME); advance(); };
+    });
+  }
+  function openChoose() {
+    const html = `<h2>Last deal</h2><p style="font-size:14px">You won the trick, so you choose: the top card of the deck (unknown) or the face-up trump card.</p>
+      <div class="choice"><button id="cTop"><div class="card"><img src="img/card_back.webp" alt=""></div>Top card</button>
+      <button id="cTrump"></button></div>`;
+    openModal(html, sh => {
+      const b = sh.querySelector('#cTrump'); b.appendChild(cardEl(s.trumpCard)); b.appendChild(document.createTextNode('Trump card'));
+      sh.querySelector('#cTop').onclick = () => { closeModal(); doChoose(ME, 'top'); };
+      b.onclick = () => { closeModal(); doChoose(ME, 'trump'); };
+    });
+  }
+  function showHandSummary() {
+    const last = s.history[s.history.length - 1];
+    const over = s.phase === 'gameover';
+    const rows = last.rows.map((r, i) => `<tr><td>${esc(i === ME ? 'You' : r.name)}</td><td>${r.meld}</td><td>${r.tricks}</td><td><b>${r.total.toLocaleString()}</b></td></tr>`).join('');
+    const html = `<h2>${over ? (s.winner === ME ? 'You win!' : esc(s.players[s.winner].name) + ' wins!') : 'Hand ' + last.hand + ' scores'}</h2>
+      <table class="pts"><tr style="opacity:.7"><td>Player</td><td>Meld</td><td>Tricks</td><td>Total</td></tr>${rows}</table>
+      <p style="font-size:13px;opacity:.75">First to ${WW.WIN_SCORE.toLocaleString()} wins.</p>
+      <div class="btnrow">${over ? '<button class="primary" id="hNew">New game</button>' : '<button class="primary" id="hNext">Deal next hand</button>'}</div>`;
+    openModal(html, sh => {
+      const n = sh.querySelector('#hNext'); if (n) n.onclick = () => { closeModal(); ui.newIds.clear(); WW.nextHand(s); advance(); };
+      const g = sh.querySelector('#hNew'); if (g) g.onclick = () => { closeModal(); localStorage.removeItem(SAVE_KEY); showSetup(); };
+    });
+  }
+  $('logBtn').onclick = () => openModal(`<h2>Game log</h2><div class="loglist">${s.log.slice().reverse().map(l => '<div>' + esc(l) + '</div>').join('')}</div><div class="btnrow"><button class="primary" data-close>Close</button></div>`);
+  $('menuBtn').onclick = () => {
+    const hist = s.history.map(h => `<tr><td>Hand ${h.hand}</td>${h.rows.map(r => `<td>${r.total.toLocaleString()}</td>`).join('')}</tr>`).join('');
+    openModal(`<h2>Menu</h2>
+      ${hist ? `<h3>Score history</h3><table class="pts"><tr style="opacity:.7"><td></td>${s.players.map((P, i) => `<td>${esc(i === ME ? 'You' : P.name)}</td>`).join('')}</tr>${hist}</table>` : ''}
+      <div class="btnrow"><button class="ghost" id="mnNew">Quit to new game</button><button class="primary" data-close>Back to game</button></div>`, sh => {
+      sh.querySelector('#mnNew').onclick = () => { if (confirm('Quit this game and start over?')) { clearTimeout(timer); localStorage.removeItem(SAVE_KEY); closeModal(); showSetup(); } };
+    });
+  };
+
+  // ---------- setup ----------
+  function showSetup() {
+    s = null; $('game').hidden = true; $('setup').hidden = false;
+    $('resumeBtn').hidden = !load();
+  }
+  $('countSeg').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    nPlayers = +b.dataset.n; $('countSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  });
+  function startGame(g) {
+    s = g; ui.showTrick = null; ui.flash = ''; ui.newIds = new Set();
+    $('setup').hidden = true; $('game').hidden = false; advance();
+  }
+  $('startBtn').onclick = () => {
+    const name = ($('nameInput').value || 'You').trim().slice(0, 14) || 'You';
+    const players = [{ name, human: true }].concat(AI_NAMES.slice(0, nPlayers - 1).map(n => ({ name: n })));
+    const seed = new URLSearchParams(location.search).get('seed');
+    startGame(WW.newGame({ players, seed: seed != null ? +seed : null }));
+  };
+  $('resumeBtn').onclick = () => { const g = load(); if (g) startGame(g); };
+  $('modal').addEventListener('click', e => { if (e.target === $('modal') && !$('sheet').querySelector('#mDone,#cTop,#hNext,#hNew')) closeModal(); });
+  showSetup();
+  window.__ww = () => s; // for testing
+})();

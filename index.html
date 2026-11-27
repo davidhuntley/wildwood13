@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wildwood 13</title>
+<meta name="theme-color" content="#2b1d12">
+<link rel="icon" href="img/hunter.webp">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="setup" class="screen">
+  <div class="setup-card">
+    <img class="setup-hero" src="img/hunter.webp" alt="The Hunter">
+    <h1>Wildwood <span>13</span></h1>
+    <p class="tag">A forest trick-taking and meld game</p>
+    <label>Your name <input id="nameInput" maxlength="14" value="You"></label>
+    <div class="label">Players</div>
+    <div class="seg" id="countSeg">
+      <button data-n="2">2</button><button data-n="3" class="on">3</button><button data-n="4">4</button>
+    </div>
+    <p class="hint">Computer players fill the other seats.</p>
+    <button id="startBtn" class="primary big">Deal the cards</button>
+    <button id="resumeBtn" class="ghost" hidden>Resume saved game</button>
+    <button class="ghost" data-open="rules">How to play</button>
+  </div>
+</div>
+
+<div id="game" class="screen" hidden>
+  <header class="topbar">
+    <div class="brand">Wildwood <b>13</b></div>
+    <div id="scores" class="scores"></div>
+    <div class="top-actions">
+      <button class="icon" data-open="rules" title="Rules">?</button>
+      <button class="icon" id="menuBtn" title="Menu">&#9776;</button>
+    </div>
+  </header>
+  <section id="opponents" class="opponents"></section>
+  <section class="middle">
+    <div class="deckzone">
+      <div class="deck-stack" id="deckStack">
+        <img class="trump-card" id="trumpImg" alt="">
+        <img class="deck-back" src="img/card_back.webp" alt="Deck">
+        <div class="deck-count" id="deckCount"></div>
+      </div>
+      <div class="trump-label" id="trumpLabel"></div>
+    </div>
+    <div class="trick" id="trick"></div>
+  </section>
+  <div id="status" class="status"></div>
+  <section class="me">
+    <div class="me-head"><span id="meName"></span><span id="meMeld" class="pill"></span>
+      <div class="me-actions">
+        <button id="meldBtn" class="primary" hidden>Meld</button>
+        <button id="logBtn" class="ghost small">Log</button>
+      </div>
+    </div>
+    <div class="row-label">On the table (still playable)</div>
+    <div id="myTable" class="cards table-cards"></div>
+    <div id="myHand" class="cards hand"></div>
+  </section>
+</div>
+
+<div id="modal" class="modal" hidden><div class="sheet" id="sheet"></div></div>
+
+<template id="rulesTpl">
+  <h2>How to play Wildwood 13</h2>
+  <div class="rules">
+  <h3>The deck (96 cards)</h3>
+  <p>Four houses: <b>Nightwood</b> &#127769;, <b>Thicket</b> &#127827;, <b>Hollow</b> &#127812; and <b>Meadow</b> &#127804;. Each house has four copies of Bear (5), Wolf (4), Stag (3), Doe (2) and Fox (1), plus two Rabbits (no number, lowest). There are also 4 Hunters and 4 Traps with no house.</p>
+  <p>Within a house: Bear &gt; Wolf &gt; Stag &gt; Doe &gt; Fox &gt; Rabbit. Between two identical cards, the one played first wins.</p>
+  <h3>Deal and trump</h3>
+  <p>Deal 3-2-3-2-3, so everyone has 13 cards. Turn the next card face up, half under the deck: its house is trump. If it's a Hunter or Trap, it goes back into the middle of the deck and you flip again.</p>
+  <h3>Playing a trick</h3>
+  <p>The player left of the dealer leads, then play goes clockwise.</p>
+  <ul>
+    <li>Follow the house that was led if you can.</li>
+    <li>If you can't, you must play trump if you can.</li>
+    <li>If you can't do either, play anything.</li>
+    <li>You must beat the winning card if you can.</li>
+    <li><b>Hunter or Trap</b>: play it anytime, ignoring these rules. It always loses, so it's a throwaway that saves a card you need for meld.</li>
+  </ul>
+  <p>The highest trump wins, or the highest card of the led house. The winner takes the trick.</p>
+  <h3>Drawing</h3>
+  <p>After each trick, everyone draws one card, starting with the trick winner and going clockwise. On the last deal, the winner chooses the top card or the face-up trump card. When the deck is gone, play out your remaining cards.</p>
+  <h3>Meld</h3>
+  <p>After each draw, before the next trick, each player may lay melds face up. They score right away and stay on the table, where you can still play them in tricks. A card can count in more than one kind of meld.</p>
+  <table class="pts">
+    <tr><td>Run (Bear, Wolf, Stag, Doe, Fox of one house)</td><td>150</td></tr>
+    <tr><td>Double run (two of each)</td><td>1,500</td></tr>
+    <tr><td>Rabbit of that house added to a run (not required)</td><td>+10 each</td></tr>
+    <tr><td>One Fox of each house / two of each</td><td>40 / 400</td></tr>
+    <tr><td>One Doe of each house / two of each</td><td>60 / 600</td></tr>
+    <tr><td>One Stag of each house / two of each</td><td>80 / 800</td></tr>
+    <tr><td>One Wolf of each house / two of each</td><td>100 / 1,000</td></tr>
+    <tr><td>One Bear of each house / two of each</td><td>150 / 1,500</td></tr>
+    <tr><td>Doe &amp; Stag of the same house</td><td>20 (40 in trump)</td></tr>
+    <tr><td>Hunter &amp; Trap: 1 / 2 / 3 / 4 pairs</td><td>40 / 300 / 600 / 900</td></tr>
+  </table>
+  <h3>Scoring</h3>
+  <p>At the end of each hand, every Stag, Wolf and Bear you won in tricks is worth 10 points (Rabbits score nothing in tricks). The deal passes left. First to <b>5,000</b> wins.</p>
+  <h3>How this app handles unclear spots</h3>
+  <ul class="small">
+    <li>If a Hunter or Trap is led, the next real card played sets the led house. If every card in a trick is a Hunter or Trap, the leader takes it.</li>
+    <li>You can meld before the first trick too, and players meld in turn order starting with the leader.</li>
+    <li>A meld must use at least one card from your hand. Table cards can join a different kind of meld, but not the same kind twice.</li>
+    <li>A double meld scores as a double only when laid all at once. A Rabbit can be added later to a run you've already laid.</li>
+    <li>Everyone plays for themselves (no partners).</li>
+  </ul>
+  </div>
+  <button class="primary" data-close>Got it</button>
+</template>
+
+<script src="engine.js"></script>
+<script src="ai.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
