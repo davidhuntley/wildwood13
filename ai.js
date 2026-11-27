@@ -45,37 +45,45 @@
     let best = null, bestCost = Infinity;
     const consider = (c, cost) => { cost += s.rng() * 0.01; if (cost < bestCost) { bestCost = cost; best = c; } };
 
-    if (!s.trick.length) { // leading
-      const real = legal.filter(c => !isWild(c));
-      if (!real.length) return legal[0].id;
+    // David's strategy: trump is the most valuable card. Never spend trump unless the rules force it.
+    const isTrump = c => !isWild(c) && c.house === s.trump;
+    const nonTrump = legal.filter(c => !isTrump(c));
+    const lowestTrump = () => legal.filter(isTrump).sort((a, b) => a.rank - b.rank || kv.get(a.id) - kv.get(b.id))[0].id;
+
+    if (!s.trick.length) { // leading: never lead trump unless only trump is left
+      const real = nonTrump.filter(c => !isWild(c));
+      if (!real.length) {
+        const wild = legal.filter(isWild);
+        return wild.length ? wild[0].id : lowestTrump();
+      }
       if (meldLeft) {
-        for (const c of real) consider(c, kv.get(c.id) + (isCounter(c) ? 12 : 0) + (c.house === s.trump ? 20 : 0) + c.rank);
+        for (const c of real) consider(c, kv.get(c.id) + (isCounter(c) ? 12 : 0) + c.rank);
       } else {
-        const trumps = real.filter(c => c.house === s.trump);
-        for (const c of real) {
-          let cost = -c.rank * 4;
-          if (c.house === s.trump) cost += trumps.length >= 3 ? -10 : 8;
-          if (c.rank < 3) cost += 5;
-          consider(c, cost);
-        }
+        for (const c of real) consider(c, -c.rank * 4 + (c.rank < 3 ? 5 : 0));
       }
       return best.id;
+    }
+    // Following: if the only real cards we may play are trump, throw a Hunter/Trap if we have one,
+    // otherwise play the lowest legal trump.
+    if (!nonTrump.some(c => !isWild(c))) {
+      const wild = legal.filter(isWild);
+      if (wild.length) { for (const c of wild) consider(c, kv.get(c.id)); return best.id; }
+      return lowestTrump();
     }
     const wIdx = WW.trickWinnerIndex(s.trick, s.trump);
     const w = s.trick[wIdx].card;
     const trickPts = s.trick.filter(t => isCounter(t.card)).length * 10;
     const last = s.trick.length === s.n - 1;
-    for (const c of legal) {
+    for (const c of nonTrump) {
       const k = kv.get(c.id);
       if (isWild(c)) { consider(c, k + 2 + trickPts * 0.6 + (meldLeft ? 0 : 6)); continue; }
       const wins = WW.ledHouse(s.trick) && WW.beats(c, w, s.trump);
       if (wins) {
-        // winning is good: captures counters; a higher winner is safer if others still to play
-        let cost = k - trickPts * 0.6 - (isCounter(c) ? 6 : 0) + c.rank * (last ? 1.5 : 0.4) + (c.house === s.trump && meldLeft ? 6 : 0);
-        if (!last && c.house !== s.trump && s.trick.every(t => isWild(t.card) || t.card.house !== s.trump)) cost -= 2;
+        let cost = k - trickPts * 0.6 - (isCounter(c) ? 6 : 0) + c.rank * (last ? 1.5 : 0.4);
+        if (!last) cost -= 2;
         consider(c, cost);
       } else {
-        consider(c, k + (isCounter(c) ? 10 : 0) + c.rank * 0.5 + (c.house === s.trump ? 8 : 0));
+        consider(c, k + (isCounter(c) ? 10 : 0) + c.rank * 0.5);
       }
     }
     return best.id;
