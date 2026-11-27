@@ -51,7 +51,7 @@
   function meldListEl(i) {
     const d = document.createElement('div'); d.className = 'meld-list';
     const mi = meldInfo(i); if (!mi.items.length) return d;
-    d.innerHTML = mi.items.map(chipHtml).join('') + `<span class="mchip total">= ${mi.total}${mi.counted ? ' counted' : ' if kept on the table'}</span>`;
+    d.innerHTML = mi.items.map(chipHtml).join('') + `<span class="mchip total">= ${mi.total}${mi.counted ? ' counted' : ' at the count'}</span>`;
     return d;
   }
   const SET_SHORT = { fox: 'Foxes', doe: 'Does', stag: 'Stags', wolf: 'Wolves', bear: 'Bears' };
