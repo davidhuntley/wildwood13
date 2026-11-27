@@ -35,12 +35,21 @@
     return potential(s, P, pool) - potential(s, P, pool.filter(c => c.id !== card.id));
   }
   function meldStillComing(s) { return WW.cardsLeftToDraw(s) > 0; }
+  // Meld points lost by playing a card off the table before the count (a meld only counts while intact).
+  function tableLoss(s, p, card) {
+    const P = s.players[p];
+    if (s.meldCounted || !P.table.some(c => c.id === card.id)) return 0;
+    const before = WW.meldValue(s, p).total;
+    const saved = P.table; P.table = saved.filter(c => c.id !== card.id);
+    const after = WW.meldValue(s, p).total; P.table = saved;
+    return before - after;
+  }
 
   function choosePlay(s, p) {
     const legal = WW.legalPlays(s, p);
     if (legal.length === 1) return legal[0].id;
     const meldLeft = meldStillComing(s);
-    const kv = new Map(legal.map(c => [c.id, keepValue(s, p, c, meldLeft)]));
+    const kv = new Map(legal.map(c => [c.id, keepValue(s, p, c, meldLeft) + tableLoss(s, p, c)]));
     const pool = WW.poolOf(s, p);
     let best = null, bestCost = Infinity;
     const consider = (c, cost) => { cost += s.rng() * 0.01; if (cost < bestCost) { bestCost = cost; best = c; } };
@@ -90,6 +99,9 @@
   function chooseMelds(s, p) {
     // Lay melds greedily; hold a single when a double is close and plenty of draws remain.
     const laid = [];
+    // Meld only counts if it is still on the table when the deck runs out, and laid cards can't be
+    // picked back up. So hold melds in hand until the last few deals (keeps the cards flexible).
+    if (WW.cardsLeftToDraw(s) > s.n * 2) return laid;
     for (let guard = 0; guard < 30; guard++) {
       const opts = WW.meldOptions(s, p);
       if (!opts.length) break;

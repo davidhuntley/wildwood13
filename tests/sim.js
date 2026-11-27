@@ -4,16 +4,16 @@ const GAMES = +process.argv[2] || 300;
 let hands = 0, totalScore = 0, maxHands = 0, meldStats = {};
 function auditMeld(s) {
   for (const P of s.players) {
-    const sum = P.claimed.reduce((a, m) => a + m.points, 0);
-    if (sum !== P.handMeld) throw new Error('handMeld does not match laid melds');
+    if (s.meldCounted && P.counted.reduce((a, x) => a + x.points, 0) !== P.handMeld) throw new Error('counted meld mismatch');
     for (const m of P.claimed) {
       const cs = m.cards, k = (m.key || '').split(':')[1];
       const cnt = (kind, house) => cs.filter(c => c.kind === kind && (house == null || c.house === house)).length;
       let ok = true;
-      if (m.type === 'run') { const d = m.key.startsWith('run2') ? 2 : 1; ok = WW.ANIMALS.every(a => cnt(a, m.house) === d) && cs.every(c => c.house === m.house); }
+      if (m.type === 'run') { const d = m.key.startsWith('run2') ? 2 : 1; ok = ['bear', 'wolf', 'fox'].every(a => cnt(a, m.house) === d) && cnt('doe', m.house) >= d && cnt('stag', m.house) >= d && cs.every(c => c.house === m.house); }
       else if (m.type === 'set') { const d = m.key.startsWith('set2') ? 2 : 1; ok = WW.HOUSES.every(h => cnt(k, h) === d) && cs.length === 4 * d; }
       else if (m.type === 'pair') ok = cs.length === 2 && cnt('doe', m.house) === 1 && cnt('stag', m.house) === 1;
       else if (m.type === 'ht') ok = cnt('hunter') === cnt('trap') && cnt('hunter') * 2 === cs.length;
+      else if (m.type === 'extra') ok = cs.every(c => (c.kind === 'doe' || c.kind === 'stag') && c.house === m.house);
       else if (m.type === 'rabbit') ok = cs.every(c => c.kind === 'rabbit' && c.house === m.house);
       if (!ok) throw new Error('invalid meld laid: ' + m.label);
     }
@@ -41,10 +41,11 @@ for (let g = 0; g < GAMES; g++) {
       const legal = WW.legalPlays(s, s.turn); if (!legal.length) throw new Error('no legal play');
       WW.playCard(s, s.turn, AI.choosePlay(s, s.turn));
     } else if (s.phase === 'choose') WW.chooseFinal(s, s.chooser, AI.chooseFinal(s, s.chooser));
+    else if (s.phase === 'count') { if (s.players.some(P => P.table.length)) throw new Error('table not picked up'); WW.continueAfterCount(s); }
     else if (s.phase === 'handover') {
       hands++; gh++;
       const counters = s.players.reduce((a, P) => a + P.handTricks, 0);
-      if (counters !== 480) throw new Error('trick points should total 480, got ' + counters);
+      if (counters !== 500) throw new Error('trick points should total 480 + 20 last trick, got ' + counters);
       WW.nextHand(s);
     }
   }

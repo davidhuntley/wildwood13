@@ -107,3 +107,10 @@ table.pts td:last-child{text-align:right;color:var(--gold);white-space:nowrap}
 .card.gone{opacity:.28;filter:grayscale(.8)}
 .mtotal{font-size:12px;font-weight:bold;color:var(--gold);align-self:center}
 .card .tag{position:absolute;left:0;right:0;bottom:0;background:#000c;color:#f4e9d2;font-size:9px;line-height:1.15;text-align:center;padding:1px 2px;font-family:Arial,sans-serif}
+
+.mchip.off{opacity:.6}
+.mchip.off i,.mgroup.off i{font-size:11px;font-style:italic}
+.mgroup.off{opacity:.6}
+table.count td{vertical-align:top;padding:4px 6px}
+table.count .mchip{white-space:normal;display:inline-block;max-width:100%}
+table.count td:nth-child(2){width:100%}

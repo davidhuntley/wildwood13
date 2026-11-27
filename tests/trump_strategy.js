@@ -10,6 +10,7 @@ for(let g=0;g<150;g++){const n=2+g%3;const s=WW.newGame({players:Array.from({len
    if(RT(c)&&hasAlt)bad++;
    if(RT(c)){const low=Math.min(...L.filter(RT).map(x=>x.rank));if(c.rank!==low)bad++;}
    WW.playCard(s,s.turn,id);}
+  else if(s.phase==='count')WW.continueAfterCount(s);
   else if(s.phase==='choose')WW.chooseFinal(s,s.chooser,AI.chooseFinal(s,s.chooser));
   else WW.nextHand(s);}}
 if(bad) throw new Error('bots spent trump voluntarily: '+bad);

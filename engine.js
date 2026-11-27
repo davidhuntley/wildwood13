@@ -13,7 +13,8 @@
   const KIND_NAME = { bear: 'Bear', wolf: 'Wolf', stag: 'Stag', doe: 'Doe', fox: 'Fox', rabbit: 'Rabbit', hunter: 'Hunter', trap: 'Trap' };
   const SET_POINTS = { fox: 40, doe: 60, stag: 80, wolf: 100, bear: 150 };
   const SET_NAME = { fox: 'Foxes', doe: 'Does', stag: 'Stags', wolf: 'Wolves', bear: 'Bears' };
-  const RUN_POINTS = 150, DOUBLE_RUN_POINTS = 1500, RABBIT_RUN_BONUS = 10;
+  const RUN_POINTS = 150, DOUBLE_RUN_POINTS = 1500, RABBIT_RUN_BONUS = 10, RUN_EXTRA_BONUS = 40;
+  const LAST_TRICK_BONUS = 20; // 'per deck'; this 96-card deck counts as one deck (two Pinochle decks)
   const HT_POINTS = [0, 40, 300, 600, 900];
   const WIN_SCORE = 5000;
 
@@ -48,7 +49,7 @@
     const rng = opts.seed != null ? mulberry32(opts.seed) : Math.random;
     const s = {
       n, rng, handNo: 0, dealer: opts.dealer != null ? opts.dealer : Math.floor(rng() * n),
-      players: opts.players.map(p => ({ name: p.name, human: !!p.human, score: 0, hand: [], table: [], claimed: [], used: {}, won: [], handMeld: 0, handTricks: 0 })),
+      players: opts.players.map(p => ({ name: p.name, human: !!p.human, score: 0, hand: [], table: [], claimed: [], used: {}, won: [], handMeld: 0, handTricks: 0, handLast: 0, counted: null })),
       log: [], history: [], phase: 'idle', winner: null,
     };
     startHand(s);
@@ -60,7 +61,8 @@
   function startHand(s) {
     s.handNo++;
     const deck = shuffle(buildDeck(), s.rng);
-    for (const p of s.players) { p.hand = []; p.table = []; p.claimed = []; p.used = {}; p.won = []; p.handMeld = 0; p.handTricks = 0; }
+    for (const p of s.players) { p.hand = []; p.table = []; p.claimed = []; p.used = {}; p.won = []; p.handMeld = 0; p.handTricks = 0; p.handLast = 0; p.counted = null; }
+    s.meldCounted = false; s.finalMeld = false; s.meldOpen = [];
     // Deal 3-2-3-2-3 starting left of dealer
     for (const packet of [3, 2, 3, 2, 3]) {
       for (let i = 1; i <= s.n; i++) {
@@ -77,15 +79,22 @@
   }
   function cardsLeftToDraw(s) { return s.stock.length + (s.trumpCard ? 1 : 0); }
 
+  // Meld window: after each draw (and before the first trick). Players meld in turn order from the leader.
+  // A player's window stays open until they play their next card (lets the app skip a pop-up every turn).
+  // The final window (deck gone) closes for everyone, then meld is counted and everyone picks up.
   function beginMeldPhase(s) {
     s.phase = 'meld';
+    s.finalMeld = cardsLeftToDraw(s) === 0;
+    s.meldOpen = s.players.map(() => true);
     s.meldOrder = []; for (let i = 0; i < s.n; i++) s.meldOrder.push((s.leader + i) % s.n);
     s.meldTurn = s.meldOrder.shift();
   }
   function finishMeld(s, p) {
     if (s.phase !== 'meld' || p !== s.meldTurn) throw new Error('not your meld turn');
     if (s.meldOrder.length) { s.meldTurn = s.meldOrder.shift(); return; }
-    s.meldTurn = null; s.phase = 'play'; s.turn = s.leader; s.trick = [];
+    s.meldTurn = null;
+    if (s.finalMeld) { s.meldOpen = s.players.map(() => false); countMeld(s); return; }
+    s.phase = 'play'; s.turn = s.leader; s.trick = [];
   }
 
   // ---------- Trick logic ----------
@@ -124,6 +133,7 @@
     const card = legal.find(c => c.id === cardId);
     if (!card) throw new Error('illegal play');
     const P = s.players[p];
+    if (s.meldOpen) s.meldOpen[p] = false;
     let i = P.hand.findIndex(c => c.id === cardId);
     if (i >= 0) P.hand.splice(i, 1); else { i = P.table.findIndex(c => c.id === cardId); P.table.splice(i, 1); }
     s.trick.push({ p, card });
@@ -138,6 +148,8 @@
       if (cardsLeftToDraw(s) === s.n) { s.phase = 'choose'; s.chooser = winner; return { done: true, winner }; }
       drawRound(s, winner, null); beginMeldPhase(s);
     } else if (s.players.every(P => P.hand.length + P.table.length === 0)) {
+      s.players[winner].handLast = LAST_TRICK_BONUS;
+      log(s, `${s.players[winner].name} takes the last trick (+${LAST_TRICK_BONUS}).`);
       endHand(s);
     } else { s.phase = 'play'; s.turn = winner; }
     return { done: true, winner };
@@ -162,9 +174,9 @@
   function endHand(s) {
     const rows = [];
     for (const P of s.players) {
-      P.handTricks = P.won.filter(isCounter).length * 10;
-      P.score += P.handTricks; // meld was already added to the score when it was laid
-      rows.push({ name: P.name, meld: P.handMeld, tricks: P.handTricks, total: P.score });
+      P.handTricks = P.won.filter(isCounter).length * 10 + P.handLast;
+      P.score += P.handTricks; // meld was added when it was counted (deck ran out)
+      rows.push({ name: P.name, meld: P.handMeld, tricks: P.handTricks, last: P.handLast, total: P.score });
     }
     s.history.push({ hand: s.handNo, rows });
     log(s, `Hand ${s.handNo} over.`);
@@ -214,16 +226,24 @@
         const cards = pick(pool, ANIMALS.map(k => ({ kind: k, house: h, count: dbl })), used('run:' + h), inHand);
         if (!cards) continue;
         const rabbits = pool.filter(c => c.kind === 'rabbit' && c.house === h && !used('rr:' + h).has(c.id));
-        const pts = (dbl === 2 ? DOUBLE_RUN_POINTS : RUN_POINTS) + rabbits.length * RABBIT_RUN_BONUS;
-        add({ key: `run${dbl}:${h}`, type: 'run', family: 'run:' + h, house: h, label: (dbl === 2 ? 'Double Run of ' : 'Run of ') + HN + (rabbits.length ? ` + ${rabbits.length} Rabbit${rabbits.length > 1 ? 's' : ''}` : ''), points: pts, cards: cards.concat(rabbits), rabbits });
+        // each extra Doe or Stag of the house beyond the run's own: +40
+        const extras = pool.filter(c => (c.kind === 'doe' || c.kind === 'stag') && c.house === h && !cards.includes(c) && !used('rx:' + h).has(c.id) && !used('run:' + h).has(c.id));
+        const pts = (dbl === 2 ? DOUBLE_RUN_POINTS : RUN_POINTS) + rabbits.length * RABBIT_RUN_BONUS + extras.length * RUN_EXTRA_BONUS;
+        const bits = [];
+        if (extras.length) bits.push(`${extras.length} extra Doe/Stag`);
+        if (rabbits.length) bits.push(`${rabbits.length} Rabbit${rabbits.length > 1 ? 's' : ''}`);
+        add({ key: `run${dbl}:${h}`, type: 'run', family: 'run:' + h, house: h, label: (dbl === 2 ? 'Double Run of ' : 'Run of ') + HN + (bits.length ? ' + ' + bits.join(' + ') : ''), points: pts, cards: cards.concat(extras, rabbits), rabbits, extras, base: cards });
       }
-      // Rabbit added onto a run already laid
+      // Rabbits / extra Does and Stags added onto a run already laid
       if (P.claimed.some(m => m.type === 'run' && m.house === h)) {
         const rb = P.hand.filter(c => c.kind === 'rabbit' && c.house === h && !used('rr:' + h).has(c.id));
         if (rb.length) add({ key: 'rabbit:' + h, type: 'rabbit', family: 'rr:' + h, house: h, label: `Rabbit${rb.length > 1 ? 's' : ''} added to ${HN} Run`, points: rb.length * RABBIT_RUN_BONUS, cards: rb });
+        const ex = P.hand.filter(c => (c.kind === 'doe' || c.kind === 'stag') && c.house === h && !used('rx:' + h).has(c.id) && !used('run:' + h).has(c.id));
+        if (ex.length) add({ key: 'extra:' + h, type: 'extra', family: 'rx:' + h, house: h, label: `Extra Doe/Stag added to ${HN} Run (x${ex.length})`, points: ex.length * RUN_EXTRA_BONUS, cards: ex });
       }
-      // Doe + Stag of the same house
-      const pc = pick(pool, [{ kind: 'doe', house: h, count: 1 }, { kind: 'stag', house: h, count: 1 }], used('pair:' + h), inHand);
+      // Doe + Stag of the same house (not from a run: the run already includes that pair)
+      const pairBlocked = new Set([...used('pair:' + h), ...used('run:' + h), ...used('rx:' + h)]);
+      const pc = pick(pool, [{ kind: 'doe', house: h, count: 1 }, { kind: 'stag', house: h, count: 1 }], pairBlocked, inHand);
       if (pc) add({ key: 'pair:' + h, type: 'pair', family: 'pair:' + h, house: h, label: `Doe & Stag of ${HN}${h === s.trump ? ' (trump)' : ''}`, points: h === s.trump ? 40 : 20, cards: pc });
     }
     // One (or two) of each house of the same animal
@@ -241,8 +261,13 @@
     opts.sort((a, b) => b.points - a.points);
     return opts;
   }
+  function canMeld(s, p) {
+    if (s.meldCounted || !s.meldOpen || !s.meldOpen[p]) return false;
+    if (s.phase === 'meld') return s.finalMeld ? p === s.meldTurn : (p === s.meldTurn || !s.meldOrder.includes(p));
+    return s.phase === 'play' && !s.finalMeld; // window stays open until this player plays a card
+  }
   function layMeld(s, p, key) {
-    if (s.phase !== 'meld' || p !== s.meldTurn) throw new Error('not your meld turn');
+    if (!canMeld(s, p)) throw new Error('not your meld turn');
     const o = meldOptions(s, p).find(x => x.key === key);
     if (!o) throw new Error('meld not available');
     const P = s.players[p];
@@ -251,16 +276,46 @@
       if (i >= 0) { P.hand.splice(i, 1); P.table.push(c); }
     }
     const mark = (f, cs) => { if (!P.used[f]) P.used[f] = new Set(); cs.forEach(c => P.used[f].add(c.id)); };
-    if (o.type === 'run') { mark(o.family, o.cards.filter(c => c.kind !== 'rabbit')); mark('rr:' + o.house, o.rabbits); }
+    if (o.type === 'run') { mark(o.family, o.base); mark('rr:' + o.house, o.rabbits); mark('rx:' + o.house, o.extras); }
     else mark(o.family, o.cards);
     P.claimed.push({ key: o.key, type: o.type, house: o.house, label: o.label, points: o.points, ids: o.cards.map(c => c.id), cards: o.cards.map(c => ({ id: c.id, kind: c.kind, house: c.house, rank: c.rank })) });
-    P.handMeld += o.points;
-    P.score += o.points; // meld scores as soon as it is laid; trick points are added at the end of the hand
     log(s, `${P.name} melds ${o.label} for ${o.points}.`);
     return o;
   }
 
-  const api = { HOUSES, HOUSE_INFO, ANIMALS, RANK, KIND_NAME, SET_POINTS, HT_POINTS, WIN_SCORE, buildDeck, isWild, isCounter, cardName, cardImg, shuffle, mulberry32,
+  // Meld value of what is on the table now. A meld counts only while all its cards are still on the table.
+  // A Doe & Stag pair whose cards belong to a run (or its extras) is part of the run, not extra points.
+  function meldValue(s, p) {
+    const P = s.players[p];
+    const onTable = new Set(P.table.map(c => c.id));
+    const intact = m => m.ids.every(id => onTable.has(id));
+    const runIds = new Set();
+    for (const m of P.claimed) if ((m.type === 'run' || m.type === 'extra') && intact(m)) m.ids.forEach(id => runIds.add(id));
+    const items = P.claimed.map(m => {
+      let status = 'counts', points = m.points;
+      if (!intact(m)) { status = 'broken'; points = 0; }
+      else if ((m.type === 'rabbit' || m.type === 'extra') && !P.claimed.some(r => r.type === 'run' && r.house === m.house && intact(r))) { status = 'norun'; points = 0; }
+      else if (m.type === 'pair' && m.ids.some(id => runIds.has(id))) { status = 'inrun'; points = 0; }
+      return { claim: m, status, points };
+    });
+    return { total: items.reduce((a, x) => a + x.points, 0), items };
+  }
+  // Deck is gone and the final meld window closed: count meld, then everyone picks up their table cards.
+  function countMeld(s) {
+    for (let p = 0; p < s.n; p++) {
+      const P = s.players[p], v = meldValue(s, p);
+      P.counted = v.items; P.handMeld = v.total; P.score += v.total;
+      log(s, `${P.name} counts ${v.total} meld.`);
+      P.hand.push(...P.table); P.table = [];
+    }
+    s.meldCounted = true; s.phase = 'count';
+  }
+  function continueAfterCount(s) {
+    if (s.phase !== 'count') throw new Error('not counting');
+    s.phase = 'play'; s.turn = s.leader; s.trick = [];
+  }
+
+  const api = { LAST_TRICK_BONUS, RUN_EXTRA_BONUS, canMeld, meldValue, countMeld, continueAfterCount, HOUSES, HOUSE_INFO, ANIMALS, RANK, KIND_NAME, SET_POINTS, HT_POINTS, WIN_SCORE, buildDeck, isWild, isCounter, cardName, cardImg, shuffle, mulberry32,
     strength, newGame, startHand, nextHand, beginMeldPhase, finishMeld, beats, ledHouse, trickWinnerIndex, legalPlays, playCard, chooseFinal, endHand, meldOptions, layMeld, poolOf, cardsLeftToDraw };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WW = api;
 })(typeof window !== 'undefined' ? window : globalThis);
