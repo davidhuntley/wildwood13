@@ -125,14 +125,16 @@ t('trick winner leads the next trick (engine)', () => {
     assert.ok(checked >= 30);
   }
 });
-t('table (meld) cards are playable and count for following', () => {
+t('melded table cards are locked: never legal before the pickup', () => {
   const s = table([[], [C('fox', 'meadow')]], 'thicket', [{ p: 0, card: C('fox', 'hollow') }]);
   s.players[1].table = [C('bear', 'hollow')]; s.turn = 1;
-  assert.equal(names(WW.legalPlays(s, 1)), 'bear/h');
+  assert.equal(names(WW.legalPlays(s, 1)), 'fox/m'); // the Hollow Bear on the table can't follow
+  assert.throws(() => WW.playCard(s, 1, s.players[1].table[0].id));
 });
 
 function meldState(hand, trump, tableCards) {
-  const s = table([hand, []], trump); s.phase = 'meld'; s.meldTurn = 0; s.meldOrder = [1];
+  // a spare card stays in hand (while drawing, a meld may not use your last card in hand)
+  const s = table([hand.length ? hand.concat([C('fox', 'meadow')]) : hand, []], trump); s.phase = 'meld'; s.meldTurn = 0; s.meldOrder = [1];
   s.meldOpen = [true, true]; s.finalMeld = false; s.meldCounted = false;
   if (tableCards) s.players[0].table = tableCards;
   return s;
@@ -204,7 +206,7 @@ t('meld is not scored when laid; it is counted when the deck runs out, then card
   WW.finishMeld(s, 0); s.meldTurn = 1; WW.finishMeld(s, 1);
   assert.equal(s.phase, 'count');
   assert.equal(s.players[0].score, 300); assert.equal(s.players[0].handMeld, 300);
-  assert.equal(s.players[0].table.length, 0); assert.equal(s.players[0].hand.length, 9); // everything back in hand
+  assert.equal(s.players[0].table.length, 0); assert.equal(s.players[0].hand.length, 10); // everything back in hand (9 + the spare)
   WW.continueAfterCount(s); assert.equal(s.phase, 'play');
   assert.equal(WW.canMeld(s, 0), false); // no melding after the count
 });
@@ -227,14 +229,13 @@ t('two Bears alone are not a meld; Bears need all four houses (one card may also
   assert.equal(optPts(s, 'set1:bear'), 150); // Hollow Bear from the run + Nightwood + Meadow + Thicket
   WW.layMeld(s, 0, 'set1:bear'); assert.equal(WW.meldValue(s, 0).total, 300);
 });
-t('a meld only counts if all its cards are still on the table', () => {
-  const s = meldState(set('bear'), 'meadow'); WW.layMeld(s, 0, 'set1:bear');
-  s.phase = 'play'; s.turn = 0; s.trick = [];
-  const tb = s.players[0].table.find(c => c.house === 'thicket');
-  WW.playCard(s, 0, tb.id);
-  const v = WW.meldValue(s, 0);
-  assert.equal(v.total, 0); assert.equal(v.items[0].status, 'broken');
-  assert.equal(WW.canMeld(s, 0), false); // playing a card closes this deal's meld window
+t('while drawing, a meld must leave a card in hand; the final window may use everything', () => {
+  const s = meldState(set('bear'), 'meadow'); s.players[0].hand.pop(); // drop the spare: hand is just the 4 Bears
+  assert.equal(optPts(s, 'set1:bear'), undefined); // would empty the hand
+  s.players[0].hand.push(C('fox', 'meadow'));
+  assert.equal(optPts(s, 'set1:bear'), 150);
+  const f = meldState(set('bear'), 'meadow'); f.players[0].hand.pop(); f.finalMeld = true;
+  assert.equal(optPts(f, 'set1:bear'), 150);
 });
 t('run with extra Does/Stags: 190, 230, and a Stag extra too', () => {
   assert.equal(optPts(meldState(run('hollow').concat([C('doe', 'hollow')]), 'hollow'), 'run1:hollow'), 190);

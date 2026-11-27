@@ -44,22 +44,14 @@
   }
   function meldStillComing(s) { return !s.meldCounted; }
   const isTrumpCard = (s, c) => c.house === s.trump;
-  // Meld points lost by playing a card off the table before the count (a meld only counts while intact).
-  function tableLoss(s, p, card) {
-    const P = s.players[p];
-    if (s.meldCounted || !P.table.some(c => c.id === card.id)) return 0;
-    const before = WW.meldValue(s, p).total;
-    const saved = P.table; P.table = saved.filter(c => c.id !== card.id);
-    const after = WW.meldValue(s, p).total; P.table = saved;
-    return before - after;
-  }
 
   function choosePlay(s, p) {
     const legal = WW.legalPlays(s, p);
     if (legal.length === 1) return legal[0].id;
     const meldLeft = meldStillComing(s);
     // Never break a meld that is scoring on the table unless forced.
-    const kv = new Map(legal.map(c => { const tl = tableLoss(s, p, c); return [c.id, keepValue(s, p, c, meldLeft) + (tl ? 60 + tl : 0) + (meldLeft && isTrumpCard(s, c) ? 6 + 2 * c.rank : 0)]; }));
+    // (Melded table cards are locked until pickup, so they're never legal here.)
+    const kv = new Map(legal.map(c => [c.id, keepValue(s, p, c, meldLeft) + (meldLeft && isTrumpCard(s, c) ? 6 + 2 * c.rank : 0)]));
     const pool = WW.poolOf(s, p);
     let best = null, bestCost = Infinity;
     const consider = (c, cost) => { cost += s.rng() * 0.01; if (cost < bestCost) { bestCost = cost; best = c; } };

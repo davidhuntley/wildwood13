@@ -57,7 +57,7 @@
       </div>
     </div>
     <div id="myMelds"></div>
-    <div class="row-label">On the table (still playable)</div>
+    <div class="row-label">On the table (locked until pickup)</div>
     <div id="myTable" class="cards table-cards"></div>
     <div id="myHand" class="cards hand"></div>
   </section>
@@ -86,7 +86,7 @@
   <h3>Drawing</h3>
   <p>After each trick, everyone draws one card, starting with the trick winner and going clockwise. On the last deal, the winner chooses the top card or the face-up trump card. When the deck is gone and the last melds are laid, everyone counts their meld, picks up all their cards and plays out the hand.</p>
   <h3>Meld</h3>
-  <p>After each draw, before your next card, you may lay melds face up with the <b>Meld</b> button (there's no pop-up; meld only when you want to). Once laid, cards can't be picked back up. You can still play them into tricks, but <b>a meld only counts if all its cards are still on the table when the deck runs out</b>. After the last deal everyone gets one last chance to meld, then all meld is counted and added to the scores, everyone picks their table cards back up, and the hand is played out.</p>
+  <p>After each draw, before your next card, you may lay melds face up with the <b>Meld</b> button (there's no pop-up; meld only when you want to). Once laid, meld stays on the table, <b>locked</b>: it can't be picked back up or played into tricks until everyone picks up after the last deal. While cards are still being drawn you must keep at least one card in your hand. After the last deal everyone gets one last chance to meld, then all meld is counted and added to the scores, everyone picks their table cards back up, and the hand is played out.</p>
   <p>A card can count in more than one kind of meld (a Bear can be in a run and in Bears). But a run already includes its Doe &amp; Stag, so that pair doesn't also score 20/40: the run is an upgrade of the pair, not an extra. <b>Runs can only be made in the trump house</b>; in the other houses a Doe &amp; Stag just score their 20.</p>
   <table class="pts">
     <tr><td>Run (Bear, Wolf, Stag, Doe, Fox of the <b>trump</b> house only)</td><td>150</td></tr>
@@ -110,6 +110,7 @@
     <li>A Hunter and Trap pair can be from any houses.</li>
     <li>You can meld before the first trick too, and players meld in turn order starting with the leader.</li>
     <li>A meld must use at least one card from your hand. Table cards can join a different kind of meld, but not the same kind twice.</li>
+    <li>While cards are still being drawn, a meld can't use your last card in hand, so you always have a card to play (locked table cards can't be played). In the last chance before the count you can lay everything.</li>
     <li>A double meld scores as a double only when laid all at once. A Rabbit or an extra Doe/Stag can be added later to a run you've already laid.</li>
     <li>A Doe &amp; Stag laid before its run stops counting once the run is laid (the run replaces it).</li>
     <li>Your meld window for a deal stays open until you play your card, so you can tap Meld any time before then. The final window (after the last deal) is the only one that asks you.</li>

@@ -258,7 +258,7 @@
     const P = s.players[ME];
     const final = s.phase === 'meld' && s.finalMeld;
     const html = `<h2>${final ? 'Last chance to meld' : 'Lay down meld'}</h2>
-      <p style="margin:0 0 10px;font-size:14px;opacity:.85">Meld on your table: <b>${meldInfo(ME).total}</b>. ${final ? 'The deck is gone: after this, all meld on the table is counted.' : "Laid cards can't be picked back up. You can still play them, but a meld only counts if all its cards are on the table when the deck runs out."}${P.claimed.length ? '<br><span class="claimed">Already laid: ' + P.claimed.map(m => esc(m.label)).join(' · ') + '</span>' : ''}</p>
+      <p style="margin:0 0 10px;font-size:14px;opacity:.85">Meld on your table: <b>${meldInfo(ME).total}</b>. ${final ? 'The deck is gone: after this, all meld on the table is counted.' : "Laid cards stay on the table, locked: you can't pick them up or play them into tricks until everyone picks up after the last deal."}${P.claimed.length ? '<br><span class="claimed">Already laid: ' + P.claimed.map(m => esc(m.label)).join(' · ') + '</span>' : ''}</p>
       <div id="meldList">${opts.length ? '' : '<p>No more melds available.</p>'}</div>
       <div class="btnrow"><button class="ghost" id="mClose">${final ? 'Look at my cards first' : 'Look at my cards'}</button>${opts.length ? '<button class="ghost" id="mAll">Lay all best</button>' : ''}<button class="primary" id="mDone">${final ? 'Done, count meld' : 'Done'}</button></div>`;
     openModal(html, sh => {

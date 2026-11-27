@@ -39,6 +39,9 @@ for (let g = 0; g < GAMES; g++) {
     else if (s.phase === 'play') {
       const P = s.players[s.turn];
       if (P.hand.length + P.table.length === 0) throw new Error('turn with no cards');
+      if (!s.meldCounted && !P.hand.length) throw new Error('empty hand while drawing (table cards are locked)');
+      if (!s.meldCounted) { const id0 = AI.choosePlay(s, s.turn); if (!P.hand.some(c => c.id === id0)) throw new Error('played a locked table card'); }
+      if (!s.meldCounted) for (let q = 0; q < s.n; q++) if (WW.meldValue(s, q).items.some(x => x.status === 'broken')) throw new Error('meld broken before count');
       const legal = WW.legalPlays(s, s.turn); if (!legal.length) throw new Error('no legal play');
       WW.playCard(s, s.turn, AI.choosePlay(s, s.turn));
     } else if (s.phase === 'choose') WW.chooseFinal(s, s.chooser, AI.chooseFinal(s, s.chooser));

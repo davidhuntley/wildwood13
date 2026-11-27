@@ -114,8 +114,10 @@
     return w;
   }
   function poolOf(s, p) { const P = s.players[p]; return P.hand.concat(P.table); }
+  // Melded cards are locked on the table until they're picked up after the count; only the hand is playable.
+  function playable(s, p) { const P = s.players[p]; return s.meldCounted ? P.hand.concat(P.table) : P.hand.slice(); }
   function legalPlays(s, p) {
-    const pool = poolOf(s, p);
+    const pool = playable(s, p);
     const led = ledHouse(s.trick);
     if (!led) return pool.slice();
     const w = s.trick[trickWinnerIndex(s.trick, s.trump)].card;
@@ -218,7 +220,9 @@
     const inHand = c => handIds.has(c.id);
     const used = f => P.used[f] || new Set();
     const opts = [];
-    const add = (o) => { o.handCount = o.cards.filter(inHand).length; if (o.handCount > 0) opts.push(o); };
+    // A meld needs at least one card from the hand. While cards are still being drawn, it must also leave
+    // at least one card in the hand (locked table cards can't be played, so an empty hand couldn't play a trick).
+    const add = (o) => { o.handCount = o.cards.filter(inHand).length; if (o.handCount > 0 && (s.finalMeld || o.handCount < P.hand.length)) opts.push(o); };
     for (const h of HOUSES) {
       const HN = HOUSE_INFO[h].name;
       // Runs (trump house only), with optional Rabbits of the same house, +10 each
@@ -316,6 +320,6 @@
   }
 
   const api = { LAST_TRICK_BONUS, RUN_EXTRA_BONUS, canMeld, meldValue, countMeld, continueAfterCount, HOUSES, HOUSE_INFO, ANIMALS, RANK, KIND_NAME, SET_POINTS, HT_POINTS, WIN_SCORE, buildDeck, isWild, isCounter, cardName, cardImg, shuffle, mulberry32,
-    strength, newGame, startHand, nextHand, beginMeldPhase, finishMeld, beats, ledHouse, trickWinnerIndex, legalPlays, playCard, chooseFinal, endHand, meldOptions, layMeld, poolOf, cardsLeftToDraw };
+    strength, newGame, startHand, nextHand, beginMeldPhase, finishMeld, beats, ledHouse, trickWinnerIndex, legalPlays, playable, playCard, chooseFinal, endHand, meldOptions, layMeld, poolOf, cardsLeftToDraw };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WW = api;
 })(typeof window !== 'undefined' ? window : globalThis);
