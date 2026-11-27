@@ -96,7 +96,7 @@
     $('sheet').querySelectorAll('[data-close]').forEach(b => b.onclick = closeModal);
     if (onReady) onReady($('sheet'));
   }
-  function closeModal() { $('modal').hidden = true; $('sheet').innerHTML = ''; }
+  function closeModal() { $('modal').hidden = true; $('sheet').innerHTML = ''; if (s) render(); }
   function openRules() { openModal($('rulesTpl').innerHTML); }
   document.addEventListener('click', e => { const o = e.target.closest('[data-open="rules"]'); if (o) openRules(); });
 
@@ -150,6 +150,9 @@
     const meldTurn = s.phase === 'meld' && s.meldTurn === ME;
     const nOpts = !ui.showTrick && WW.canMeld(s, ME) ? WW.meldOptions(s, ME).length : 0;
     $('meldBtn').hidden = !nOpts; $('meldBtn').textContent = `Meld (${nOpts})`;
+    // Whenever the game is waiting on you behind a closed pop-up, show a button that moves it forward.
+    const act = pendingAction();
+    $('actBtn').hidden = !act || !$('modal').hidden; $('actBtn').textContent = act ? act.label : '';
     // status
     let st = ui.flash;
     if (!st) {
@@ -158,7 +161,10 @@
         const led = WW.ledHouse(s.trick);
         st = s.trick.length ? `Your turn${led ? ` · ${HI[led].icon} ${HI[led].name} was led` : ''}. Gold cards are legal.` : (s.lastTrick ? 'You won the last trick, so you lead. Play any card.' : 'Your lead. Play any card.');
         if (nOpts) st += ' Tap <b>Meld</b> first if you want to lay meld.';
-      } else if (meldTurn) st = 'Last chance to meld before the count.';
+      } else if (meldTurn) st = nOpts ? 'Last chance to meld: tap <b>Meld</b> to lay more, or <b>Done, count meld</b> to go on.' : 'Tap <b>Done, count meld</b> to go on.';
+      else if (s.phase === 'count') st = 'The deck is gone. Tap <b>Meld count</b> to see the scores and play out the hand.';
+      else if (s.phase === 'choose' && s.chooser === ME) st = 'Last deal: tap <b>Choose last card</b>.';
+      else if (s.phase === 'handover' || s.phase === 'gameover') st = 'Hand over. Tap <b>Hand scores</b>.';
       else if (s.phase === 'play') st = s.trick.length ? `${pname(s.turn)} is thinking...` : `<b>${pname(s.turn)}</b> won the last trick and leads...`;
       else if (s.phase === 'meld') st = `${pname(s.meldTurn)} is checking for meld... (<b>${pname(s.leader)}</b> ${s.leader === ME ? 'lead' : 'leads'} next)`;
       else if (s.phase === 'choose') st = s.chooser === ME ? 'Last deal: pick the top card or the trump card.' : `${pname(s.chooser)} is choosing the last card...`;
@@ -167,6 +173,14 @@
   }
 
   // ---------- flow ----------
+  function pendingAction() {
+    if (!s || ui.showTrick) return null;
+    if (s.phase === 'meld' && s.meldTurn === ME && s.finalMeld) return { label: 'Done, count meld', run: () => { WW.finishMeld(s, ME); advance(); } };
+    if (s.phase === 'count') return { label: 'Meld count', run: showCount };
+    if (s.phase === 'choose' && s.chooser === ME) return { label: 'Choose last card', run: openChoose };
+    if (s.phase === 'handover' || s.phase === 'gameover') return { label: 'Hand scores', run: showHandSummary };
+    return null;
+  }
   function later(fn, ms) { clearTimeout(timer); timer = setTimeout(fn, ms); }
   function advance() {
     save(); render();
@@ -234,6 +248,7 @@
   $('myHand').addEventListener('click', onCardClick);
   $('myTable').addEventListener('click', onCardClick);
   $('meldBtn').onclick = openMeldPicker;
+  $('actBtn').onclick = () => { const a = pendingAction(); if (a) a.run(); };
 
   function openMeldPicker() {
     if (!WW.canMeld(s, ME)) return;
@@ -244,7 +259,7 @@
     const html = `<h2>${final ? 'Last chance to meld' : 'Lay down meld'}</h2>
       <p style="margin:0 0 10px;font-size:14px;opacity:.85">Meld on your table: <b>${meldInfo(ME).total}</b>. ${final ? 'The deck is gone: after this, all meld on the table is counted.' : "Laid cards can't be picked back up. You can still play them, but a meld only counts if all its cards are on the table when the deck runs out."}${P.claimed.length ? '<br><span class="claimed">Already laid: ' + P.claimed.map(m => esc(m.label)).join(' · ') + '</span>' : ''}</p>
       <div id="meldList">${opts.length ? '' : '<p>No more melds available.</p>'}</div>
-      <div class="btnrow"><button class="ghost" id="mClose">Look at my cards</button>${opts.length ? '<button class="ghost" id="mAll">Lay all best</button>' : ''}<button class="primary" id="mDone">Done</button></div>`;
+      <div class="btnrow"><button class="ghost" id="mClose">${final ? 'Look at my cards first' : 'Look at my cards'}</button>${opts.length ? '<button class="ghost" id="mAll">Lay all best</button>' : ''}<button class="primary" id="mDone">${final ? 'Done, count meld' : 'Done'}</button></div>`;
     openModal(html, sh => {
       const list = sh.querySelector('#meldList');
       opts.forEach(o => {
@@ -313,7 +328,7 @@
     startGame(WW.newGame({ players, seed: seed != null ? +seed : null }));
   };
   $('resumeBtn').onclick = () => { const g = load(); if (g) startGame(g); };
-  $('modal').addEventListener('click', e => { if (e.target === $('modal') && !$('sheet').querySelector('#mDone,#cTop,#hNext,#hNew')) closeModal(); });
+  $('modal').addEventListener('click', e => { if (e.target === $('modal') && !$('sheet').querySelector('#mDone,#cTop,#hNext,#hNew,#cGo')) closeModal(); });
   showSetup();
   window.__ww = () => s; // for testing
 })();
