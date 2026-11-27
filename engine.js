@@ -22,7 +22,7 @@
     for (const h of HOUSES) {
       for (const k of ANIMALS) for (let c = 0; c < 4; c++) deck.push({ id: id++, kind: k, house: h, rank: RANK[k] });
       for (let c = 0; c < 2; c++) deck.push({ id: id++, kind: 'rabbit', house: h, rank: 0 });
-      // One Hunter and one Trap per house: lowest cards of the house, they always lose the trick.
+      // One Hunter and one Trap per house: lowest cards of the house (below the Rabbit), equal to each other.
       deck.push({ id: id++, kind: 'hunter', house: h, rank: -1 });
       deck.push({ id: id++, kind: 'trap', house: h, rank: -1 });
     }
@@ -89,9 +89,9 @@
   }
 
   // ---------- Trick logic ----------
-  // Trick strength: trump beats the led house, which beats anything else. Hunters/Traps never win.
+  // Trick strength: trump beats the led house, which beats anything else.
+  // Hunters/Traps rank -1: lowest of their house (below the Rabbit) and equal to each other.
   function strength(c, trump, led) {
-    if (isWild(c)) return -1;
     if (c.house === trump) return 200 + c.rank;
     if (c.house === led) return 100 + c.rank;
     return 0;
@@ -102,7 +102,7 @@
     const led = ledHouse(trick);
     let w = 0;
     for (let i = 1; i < trick.length; i++) if (beats(trick[i].card, trick[w].card, trump, led)) w = i;
-    return w; // if only Hunters/Traps were played, the leader takes it
+    return w;
   }
   function poolOf(s, p) { const P = s.players[p]; return P.hand.concat(P.table); }
   function legalPlays(s, p) {
@@ -113,8 +113,7 @@
     let cand = pool.filter(c => c.house === led);
     if (!cand.length) cand = pool.filter(c => c.house === s.trump);
     if (!cand.length) cand = pool;
-    // Must beat the winning card if able. Hunters/Traps can never beat anything, so they are only
-    // playable when you can't beat it (same as any other low card).
+    // Must beat the winning card if able (a trump Hunter/Trap counts: it beats any non-trump card).
     const beaters = cand.filter(c => beats(c, w, s.trump, led));
     if (beaters.length) cand = beaters;
     return cand;

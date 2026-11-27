@@ -68,7 +68,7 @@
   <div class="rules">
   <h3>The deck (96 cards)</h3>
   <p>Four houses: <b>Nightwood</b> &#127769;, <b>Thicket</b> &#127827;, <b>Hollow</b> &#127812; and <b>Meadow</b> &#127804;. Each house has four copies of Bear (5), Wolf (4), Stag (3), Doe (2) and Fox (1), plus two Rabbits (no number), one Hunter and one Trap.</p>
-  <p>Within a house: Bear &gt; Wolf &gt; Stag &gt; Doe &gt; Fox &gt; Rabbit &gt; Hunter / Trap. Between two identical cards, the one played first wins. A Hunter or Trap never wins a trick, even in trump.</p>
+  <p>Within a house: Bear &gt; Wolf &gt; Stag &gt; Doe &gt; Fox &gt; Rabbit &gt; Hunter / Trap. A Hunter and a Trap are equal to each other. Between two equal cards, the one played first wins.</p>
   <h3>Deal and trump</h3>
   <p>Deal 3-2-3-2-3, so everyone has 13 cards. Turn the next card face up, half under the deck: its house is trump. A Hunter or Trap sets trump to its house like any other card.</p>
   <h3>Playing a trick</h3>
@@ -78,7 +78,7 @@
     <li>If you can't, you must play trump if you can.</li>
     <li>If you can't do either, play anything.</li>
     <li>You must beat the winning card if you can.</li>
-    <li><b>Hunter or Trap</b>: it's a card of its house, so it follows suit like any other card. It always loses the trick.</li>
+    <li><b>Hunter or Trap</b>: it's a card of its house, so it follows suit like any other card. It's the weakest card of its house (even a Rabbit beats it), but a Hunter or Trap of the trump house is still trump and beats any card that isn't trump.</li>
   </ul>
   <p>The highest trump wins, or the highest card of the led house. The winner takes the trick and leads the next one.</p>
   <h3>Drawing</h3>
@@ -101,8 +101,8 @@
   <p>At the end of each hand, every Stag, Wolf and Bear you won in tricks is worth 10 points (Rabbits score nothing in tricks). The deal passes left. First to <b>5,000</b> wins.</p>
   <h3>How this app handles unclear spots</h3>
   <ul class="small">
-    <li>If a Hunter or Trap is led, its house is the led house, and the highest real card of that house (or the highest trump) wins. If every card in a trick is a Hunter or Trap, the leader takes it.</li>
-    <li>"Must beat if you can" still applies, so you can only play a Hunter or Trap when you can't beat the winning card (it's the lowest card of its house).</li>
+    <li>A led Hunter or Trap sets the led house like any card. It wins if nobody follows its house and nobody plays trump.</li>
+    <li>"Must beat if you can" treats Hunters and Traps like any other card. A trump Hunter or Trap beats a non-trump winner, so when you're out of the led house it can be the trump you play.</li>
     <li>A Hunter and Trap pair can be from any houses.</li>
     <li>You can meld before the first trick too, and players meld in turn order starting with the leader.</li>
     <li>A meld must use at least one card from your hand. Table cards can join a different kind of meld, but not the same kind twice.</li>

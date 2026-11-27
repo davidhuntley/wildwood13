@@ -79,17 +79,34 @@ t('must beat rule: holding a higher card of the house, you cannot duck with a Hu
   const s = table([[], [C('bear', 'meadow'), C('hunter', 'meadow')]], 'thicket', [{ p: 0, card: C('wolf', 'meadow') }]);
   s.turn = 1; assert.equal(names(WW.legalPlays(s, 1)), 'bear/m');
 });
-t('Hunter/Trap always lose, even as trump or when led', () => {
-  assert.equal(WW.trickWinnerIndex([{ p: 0, card: C('fox', 'hollow') }, { p: 1, card: C('trap', 'thicket') }], 'thicket'), 0);
-  assert.equal(WW.trickWinnerIndex([{ p: 0, card: C('hunter', 'thicket') }, { p: 1, card: C('rabbit', 'meadow') }], 'thicket'), 1);
+t('Hunter/Trap are the weakest of their house: even a Rabbit beats them', () => {
+  assert.equal(WW.trickWinnerIndex([{ p: 0, card: C('hunter', 'meadow') }, { p: 1, card: C('rabbit', 'meadow') }], 'thicket'), 1);
+  assert.equal(WW.trickWinnerIndex([{ p: 0, card: C('fox', 'hollow') }, { p: 1, card: C('trap', 'hollow') }], 'thicket'), 0);
 });
-t('Hunter led: its house is the led house; highest real card of that house wins', () => {
-  const trick = [{ p: 0, card: C('hunter', 'meadow') }, { p: 1, card: C('fox', 'meadow') }, { p: 2, card: C('bear', 'hollow') }];
-  assert.equal(WW.ledHouse(trick), 'meadow');
-  assert.equal(WW.trickWinnerIndex(trick, 'thicket'), 1);
-  const s = table([[], [C('doe', 'meadow'), C('bear', 'hollow'), C('trap', 'meadow')]], 'thicket', [trick[0]]);
-  s.turn = 1; assert.equal(names(WW.legalPlays(s, 1)), 'doe/m'); // a real Meadow card beats the led Hunter
+t('Hunter and Trap are equal: first played wins', () => {
+  assert.equal(WW.trickWinnerIndex([{ p: 0, card: C('trap', 'meadow') }, { p: 1, card: C('hunter', 'meadow') }], 'thicket'), 0);
   assert.equal(WW.trickWinnerIndex([{ p: 0, card: C('hunter', 'meadow') }, { p: 1, card: C('trap', 'meadow') }], 'thicket'), 0);
+  const s = table([[], [C('hunter', 'meadow'), C('bear', 'hollow')]], 'thicket', [{ p: 0, card: C('trap', 'meadow') }]);
+  s.turn = 1; assert.equal(names(WW.legalPlays(s, 1)), 'hunter/m'); // must follow; equal card is allowed (cannot beat)
+});
+t('a trump Hunter/Trap beats any non-trump card, but loses to a higher trump', () => {
+  assert.equal(WW.trickWinnerIndex([{ p: 0, card: C('bear', 'hollow') }, { p: 1, card: C('trap', 'thicket') }], 'thicket'), 1);
+  assert.equal(WW.trickWinnerIndex([{ p: 0, card: C('bear', 'hollow') }, { p: 1, card: C('trap', 'thicket') }, { p: 2, card: C('rabbit', 'thicket') }], 'thicket'), 2);
+});
+t('void in led house: a trump Hunter counts as trump for must-trump', () => {
+  const s = table([[], [C('hunter', 'thicket'), C('bear', 'meadow')]], 'thicket', [{ p: 0, card: C('bear', 'hollow') }]);
+  s.turn = 1; assert.equal(names(WW.legalPlays(s, 1)), 'hunter/t');
+  const s2 = table([[], [C('hunter', 'thicket'), C('fox', 'thicket')]], 'thicket', [{ p: 0, card: C('bear', 'hollow') }, { p: 2, card: C('rabbit', 'thicket') }]);
+  s2.turn = 1; assert.equal(names(WW.legalPlays(s2, 1)), 'fox/t'); // must beat the trump Rabbit
+});
+t('a led non-trump Hunter wins if nobody follows or trumps', () => {
+  const trick = [{ p: 0, card: C('hunter', 'meadow') }, { p: 1, card: C('bear', 'hollow') }, { p: 2, card: C('wolf', 'nightwood') }];
+  assert.equal(WW.ledHouse(trick), 'meadow');
+  assert.equal(WW.trickWinnerIndex(trick, 'thicket'), 0);
+  const trick2 = [{ p: 0, card: C('hunter', 'meadow') }, { p: 1, card: C('fox', 'meadow') }, { p: 2, card: C('bear', 'hollow') }];
+  assert.equal(WW.trickWinnerIndex(trick2, 'thicket'), 1);
+  const s = table([[], [C('doe', 'meadow'), C('bear', 'hollow'), C('trap', 'meadow')]], 'thicket', [trick[0]]);
+  s.turn = 1; assert.equal(names(WW.legalPlays(s, 1)), 'doe/m'); // must beat the led Hunter with a real Meadow card
 });
 t('trick winner leads the next trick (engine)', () => {
   for (let seed = 0; seed < 40; seed++) {
