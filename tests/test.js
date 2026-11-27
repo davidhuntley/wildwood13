@@ -141,10 +141,10 @@ const optPts = (s, key) => (WW.meldOptions(s, 0).find(o => o.key === key) || {})
 const run = h => WW.ANIMALS.map(k => C(k, h));
 const set = k => WW.HOUSES.map(h => C(k, h));
 t('run 150, double run 1500, rabbits +10 each', () => {
-  assert.equal(optPts(meldState(run('hollow'), 'thicket'), 'run1:hollow'), 150);
-  assert.equal(optPts(meldState(run('hollow').concat(run('hollow')), 'thicket'), 'run2:hollow'), 1500);
-  assert.equal(optPts(meldState(run('hollow').concat([C('rabbit', 'hollow'), C('rabbit', 'hollow')]), 'thicket'), 'run1:hollow'), 170);
-  assert.equal(optPts(meldState(run('hollow').concat(run('hollow'), [C('rabbit', 'hollow')]), 'thicket'), 'run2:hollow'), 1510);
+  assert.equal(optPts(meldState(run('hollow'), 'hollow'), 'run1:hollow'), 150);
+  assert.equal(optPts(meldState(run('hollow').concat(run('hollow')), 'hollow'), 'run2:hollow'), 1500);
+  assert.equal(optPts(meldState(run('hollow').concat([C('rabbit', 'hollow'), C('rabbit', 'hollow')]), 'hollow'), 'run1:hollow'), 170);
+  assert.equal(optPts(meldState(run('hollow').concat(run('hollow'), [C('rabbit', 'hollow')]), 'hollow'), 'run2:hollow'), 1510);
 });
 t('sets: Foxes 40/400, Does 60/600, Stags 80/800, Wolves 100/1000, Bears 150/1500', () => {
   const exp = { fox: [40, 400], doe: [60, 600], stag: [80, 800], wolf: [100, 1000], bear: [150, 1500] };
@@ -166,7 +166,7 @@ t('Hunter & Trap 40 / 300 / 600 / 900', () => {
 });
 t('a card can count in several melds of different kinds, but not the same kind twice', () => {
   // Bear of Hollow used in a run, then in a Bear set
-  const s = meldState(run('hollow').concat([C('bear', 'nightwood'), C('bear', 'thicket'), C('bear', 'meadow')]), 'thicket');
+  const s = meldState(run('hollow').concat([C('bear', 'nightwood'), C('bear', 'thicket'), C('bear', 'meadow')]), 'hollow');
   WW.layMeld(s, 0, 'run1:hollow');
   assert.equal(optPts(s, 'set1:bear'), 150);
   WW.layMeld(s, 0, 'set1:bear');
@@ -178,7 +178,7 @@ t('a card can count in several melds of different kinds, but not the same kind t
   assert.equal(optPts(s, 'pair:hollow'), undefined); // a Doe & Stag of the run's house is part of the run, not an extra 20
 });
 t('rabbit can be added to a run laid earlier', () => {
-  const s = meldState(run('meadow'), 'thicket'); WW.layMeld(s, 0, 'run1:meadow');
+  const s = meldState(run('meadow'), 'meadow'); WW.layMeld(s, 0, 'run1:meadow');
   s.players[0].hand.push(C('rabbit', 'meadow'));
   assert.equal(optPts(s, 'rabbit:meadow'), 10);
   WW.layMeld(s, 0, 'rabbit:meadow'); assert.equal(WW.meldValue(s, 0).total, 160);
@@ -197,7 +197,7 @@ t('final deal: winner may take the trump card', () => {
 });
 
 t('meld is not scored when laid; it is counted when the deck runs out, then cards are picked up', () => {
-  const s = meldState(run('hollow').concat([C('bear', 'nightwood'), C('bear', 'thicket'), C('bear', 'meadow'), C('fox', 'meadow')]), 'thicket');
+  const s = meldState(run('hollow').concat([C('bear', 'nightwood'), C('bear', 'thicket'), C('bear', 'meadow'), C('fox', 'meadow')]), 'hollow');
   WW.layMeld(s, 0, 'run1:hollow'); WW.layMeld(s, 0, 'set1:bear');
   assert.equal(s.players[0].score, 0); assert.equal(s.players[0].table.length, 8);
   s.stock = []; s.trumpCard = null; s.finalMeld = true;
@@ -218,7 +218,7 @@ t('trick points and last-trick bonus (+20) at the end of the hand', () => {
   assert.deepEqual(s.history[0].rows[0], { name: 'P0', meld: 300, tricks: 40, last: 20, total: 340 });
 });
 t('two Bears alone are not a meld; Bears need all four houses (one card may also be in the run)', () => {
-  const s = meldState(run('hollow').concat([C('bear', 'nightwood'), C('bear', 'meadow')]), 'thicket');
+  const s = meldState(run('hollow').concat([C('bear', 'nightwood'), C('bear', 'meadow')]), 'hollow');
   assert.equal(optPts(s, 'set1:bear'), undefined);
   WW.layMeld(s, 0, 'run1:hollow');
   assert.equal(WW.meldOptions(s, 0).length, 0, 'nothing else to lay');
@@ -237,13 +237,13 @@ t('a meld only counts if all its cards are still on the table', () => {
   assert.equal(WW.canMeld(s, 0), false); // playing a card closes this deal's meld window
 });
 t('run with extra Does/Stags: 190, 230, and a Stag extra too', () => {
-  assert.equal(optPts(meldState(run('hollow').concat([C('doe', 'hollow')]), 'thicket'), 'run1:hollow'), 190);
-  assert.equal(optPts(meldState(run('hollow').concat([C('doe', 'hollow'), C('doe', 'hollow')]), 'thicket'), 'run1:hollow'), 230);
-  assert.equal(optPts(meldState(run('hollow').concat([C('doe', 'hollow'), C('stag', 'hollow')]), 'thicket'), 'run1:hollow'), 230);
-  assert.equal(optPts(meldState(run('hollow').concat([C('doe', 'meadow')]), 'thicket'), 'run1:hollow'), 150); // other house: no extra
+  assert.equal(optPts(meldState(run('hollow').concat([C('doe', 'hollow')]), 'hollow'), 'run1:hollow'), 190);
+  assert.equal(optPts(meldState(run('hollow').concat([C('doe', 'hollow'), C('doe', 'hollow')]), 'hollow'), 'run1:hollow'), 230);
+  assert.equal(optPts(meldState(run('hollow').concat([C('doe', 'hollow'), C('stag', 'hollow')]), 'hollow'), 'run1:hollow'), 230);
+  assert.equal(optPts(meldState(run('hollow').concat([C('doe', 'meadow')]), 'hollow'), 'run1:hollow'), 150); // other house: no extra
 });
 t('extra Doe/Stag can be added to a run later (+40)', () => {
-  const s = meldState(run('meadow'), 'thicket'); WW.layMeld(s, 0, 'run1:meadow');
+  const s = meldState(run('meadow'), 'meadow'); WW.layMeld(s, 0, 'run1:meadow');
   s.players[0].hand.push(C('stag', 'meadow'));
   assert.equal(optPts(s, 'extra:meadow'), 40);
   WW.layMeld(s, 0, 'extra:meadow'); assert.equal(WW.meldValue(s, 0).total, 190);
@@ -259,5 +259,21 @@ t('meld windows: open on your meld turn and until you play; final window only on
   const s = meldState([C('doe', 'meadow'), C('stag', 'meadow')], 'thicket');
   assert.equal(WW.canMeld(s, 0), true); assert.equal(WW.canMeld(s, 1), false); // P1 still waiting for its turn
   s.finalMeld = true; s.meldTurn = 1; assert.equal(WW.canMeld(s, 0), false);
+});
+t('runs (single and double) only in the trump house; off-trump Doe & Stag still a 20 pair', () => {
+  let s = meldState(run('hollow').concat([C('doe', 'hollow')]), 'thicket');
+  assert.equal(optPts(s, 'run1:hollow'), undefined);
+  assert.equal(optPts(s, 'pair:hollow'), 20);
+  assert.equal(optPts(meldState(run('hollow').concat(run('hollow')), 'thicket'), 'run2:hollow'), undefined);
+  assert.equal(optPts(meldState(run('hollow').concat(run('hollow')), 'hollow'), 'run2:hollow'), 1500);
+  assert.equal(optPts(meldState(run('hollow'), 'hollow'), 'run1:hollow'), 150);
+});
+t('AI lays an off-trump Doe & Stag only in the final meld window', () => {
+  const AI = require('../ai.js');
+  const mk = final => { const s = meldState([C('doe', 'hollow'), C('stag', 'hollow'), C('fox', 'meadow')], 'thicket'); s.stock = []; s.trumpCard = null; s.finalMeld = final; return s; };
+  assert.equal(AI.chooseMelds(mk(false), 0).length, 0);
+  assert.deepEqual(AI.chooseMelds(mk(true), 0).map(o => o.key), ['pair:hollow']);
+  const t = meldState([C('doe', 'thicket'), C('stag', 'thicket')], 'thicket'); t.stock = []; t.trumpCard = null;
+  assert.deepEqual(AI.chooseMelds(t, 0).map(o => o.key), ['pair:thicket']); // trump pair (40) is fine any time
 });
 console.log(`\n${passed} tests passed`);

@@ -9,6 +9,7 @@ function auditMeld(s) {
       const cs = m.cards, k = (m.key || '').split(':')[1];
       const cnt = (kind, house) => cs.filter(c => c.kind === kind && (house == null || c.house === house)).length;
       let ok = true;
+      if ((m.type === 'run' || m.type === 'extra' || m.type === 'rabbit') && m.house !== s.trump) throw new Error('run meld outside trump: ' + m.key);
       if (m.type === 'run') { const d = m.key.startsWith('run2') ? 2 : 1; ok = ['bear', 'wolf', 'fox'].every(a => cnt(a, m.house) === d) && cnt('doe', m.house) >= d && cnt('stag', m.house) >= d && cs.every(c => c.house === m.house); }
       else if (m.type === 'set') { const d = m.key.startsWith('set2') ? 2 : 1; ok = WW.HOUSES.every(h => cnt(k, h) === d) && cs.length === 4 * d; }
       else if (m.type === 'pair') ok = cs.length === 2 && cnt('doe', m.house) === 1 && cnt('stag', m.house) === 1;
@@ -34,7 +35,7 @@ for (let g = 0; g < GAMES; g++) {
   while (s.phase !== 'gameover') {
     if (++steps > 200000) throw new Error('stuck');
     check(s);
-    if (s.phase === 'meld') { for (const o of AI.chooseMelds(s, s.meldTurn)) meldStats[o.type] = (meldStats[o.type] || 0) + 1; WW.finishMeld(s, s.meldTurn); }
+    if (s.phase === 'meld') { for (const o of AI.chooseMelds(s, s.meldTurn)) { meldStats[o.type] = (meldStats[o.type] || 0) + 1; if (o.type === 'pair' && o.house !== s.trump) { if (!s.finalMeld) throw new Error('AI laid an off-trump Doe & Stag before the final meld window'); meldStats.offTrumpPairFinal = (meldStats.offTrumpPairFinal || 0) + 1; } } WW.finishMeld(s, s.meldTurn); }
     else if (s.phase === 'play') {
       const P = s.players[s.turn];
       if (P.hand.length + P.table.length === 0) throw new Error('turn with no cards');

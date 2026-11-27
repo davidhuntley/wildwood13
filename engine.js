@@ -221,8 +221,8 @@
     const add = (o) => { o.handCount = o.cards.filter(inHand).length; if (o.handCount > 0) opts.push(o); };
     for (const h of HOUSES) {
       const HN = HOUSE_INFO[h].name;
-      // Runs (with optional Rabbits of the same house, +10 each)
-      for (const dbl of [2, 1]) {
+      // Runs (trump house only), with optional Rabbits of the same house, +10 each
+      for (const dbl of (h === s.trump ? [2, 1] : [])) {
         const cards = pick(pool, ANIMALS.map(k => ({ kind: k, house: h, count: dbl })), used('run:' + h), inHand);
         if (!cards) continue;
         const rabbits = pool.filter(c => c.kind === 'rabbit' && c.house === h && !used('rr:' + h).has(c.id));

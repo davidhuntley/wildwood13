@@ -11,10 +11,12 @@
     let v = 0;
     const frac5 = [0, 0.02, 0.06, 0.15, 0.4, 1], frac4 = [0, 0.03, 0.12, 0.4, 1];
     for (const h of HOUSES) {
-      const counts = ANIMALS.map(k => cnt(k, h, 'run:' + h));
-      const single = counts.filter(x => x >= 1).length, dbl = counts.filter(x => x >= 2).length;
-      v += 150 * frac5[single] + 1500 * frac5[dbl] * 0.6;
-      if (single >= 3) v += 10 * pool.filter(c => c.kind === 'rabbit' && c.house === h && !used('rr:' + h).has(c.id)).length;
+      if (h === s.trump) { // runs only count in the trump house
+        const counts = ANIMALS.map(k => cnt(k, h, 'run:' + h));
+        const single = counts.filter(x => x >= 1).length, dbl = counts.filter(x => x >= 2).length;
+        v += 150 * frac5[single] + 1500 * frac5[dbl] * 0.6;
+        if (single >= 3) v += 10 * pool.filter(c => c.kind === 'rabbit' && c.house === h && !used('rr:' + h).has(c.id)).length;
+      }
       const d = cnt('doe', h, 'pair:' + h), st = cnt('stag', h, 'pair:' + h);
       const pv = h === s.trump ? 40 : 20;
       v += Math.min(d, st) * pv + (d !== st ? pv * 0.25 : 0);
@@ -114,6 +116,8 @@
           const have = specs.filter(([k, h]) => pool.filter(c => c.kind === k && c.house === h).length >= 2).length;
           if (have >= specs.length - 1) continue; // wait for the double
         }
+        // A non-trump Doe & Stag (20) is weak meld: only put it down in the final window before the count.
+        if (o.type === 'pair' && o.house !== s.trump && !(s.phase === 'meld' && s.finalMeld)) continue;
         if (plenty && o.type === 'ht' && o.key === 'ht1') continue; // pairs are worth far more together
         pickOpt = o; break;
       }
