@@ -276,4 +276,34 @@ t('AI lays an off-trump Doe & Stag only in the final meld window', () => {
   const t = meldState([C('doe', 'thicket'), C('stag', 'thicket')], 'thicket'); t.stock = []; t.trumpCard = null;
   assert.deepEqual(AI.chooseMelds(t, 0).map(o => o.key), ['pair:thicket']); // trump pair (40) is fine any time
 });
+{
+  const AI = require('../ai.js');
+  // P0 led a Meadow Fox; P1 trumped with a Thicket (trump) Wolf; P2 (the bot) has no Meadow.
+  const forced = (hand, counted) => {
+    const s = table([[], [], hand], 'thicket', [{ p: 0, card: C('fox', 'meadow') }, { p: 1, card: C('wolf', 'thicket') }]);
+    s.turn = 2; s.meldCounted = counted; return s;
+  };
+  t('must-beat: trump Wolf winning, only trump Bear beats it, so the bot plays the Bear (drawing and play-out)', () => {
+    for (const counted of [false, true]) {
+      const s = forced([C('bear', 'thicket'), C('doe', 'thicket'), C('fox', 'thicket'), C('fox', 'thicket')], counted);
+      assert.equal(names(WW.legalPlays(s, 2)), 'bear/t');
+      const id = AI.choosePlay(s, 2);
+      assert.equal(s.players[2].hand.find(c => c.id === id).kind, 'bear');
+    }
+  });
+  const nonTrumpWinner = (hand, counted) => {
+    const s = table([[], hand], 'thicket', [{ p: 0, card: C('bear', 'meadow') }]);
+    s.turn = 1; s.meldCounted = counted; return s;
+  };
+  t('drawing phase: forced to trump, the bot plays a duplicate before a single', () => {
+    const s = nonTrumpWinner([C('wolf', 'thicket'), C('wolf', 'thicket'), C('doe', 'thicket'), C('bear', 'hollow')], false);
+    const id = AI.choosePlay(s, 1);
+    assert.equal(names(s.players[1].hand.filter(c => c.id === id)), 'wolf/t');
+  });
+  t('play-out: forced to trump, the bot plays its smallest legal trump', () => {
+    const s = nonTrumpWinner([C('wolf', 'thicket'), C('wolf', 'thicket'), C('doe', 'thicket'), C('bear', 'hollow')], true);
+    const id = AI.choosePlay(s, 1);
+    assert.equal(names(s.players[1].hand.filter(c => c.id === id)), 'doe/t');
+  });
+}
 console.log(`\n${passed} tests passed`);

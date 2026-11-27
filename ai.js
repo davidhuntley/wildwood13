@@ -9,13 +9,19 @@
     const used = f => P.used[f] || new Set();
     const cnt = (k, h, f) => pool.filter(c => c.kind === k && c.house === h && !used(f).has(c.id)).length;
     let v = 0;
-    const frac5 = [0, 0.02, 0.06, 0.15, 0.4, 1], frac4 = [0, 0.03, 0.12, 0.4, 1];
+    const frac4 = [0, 0.03, 0.12, 0.4, 1];
+    const runFrac = [0, 0.05, 0.14, 0.3, 0.6, 1], RUN_W = 1.4;
     for (const h of HOUSES) {
-      if (h === s.trump) { // runs only count in the trump house
+      if (h === s.trump) { // runs only count in the trump house, and the run is the meld to build toward
         const counts = ANIMALS.map(k => cnt(k, h, 'run:' + h));
         const single = counts.filter(x => x >= 1).length, dbl = counts.filter(x => x >= 2).length;
-        v += 150 * frac5[single] + 1500 * frac5[dbl] * 0.6;
-        if (single >= 3) v += 10 * pool.filter(c => c.kind === 'rabbit' && c.house === h && !used('rr:' + h).has(c.id)).length;
+        v += RUN_W * (150 * runFrac[single] + 1500 * runFrac[dbl] * 0.6);
+        if (single >= 3) {
+          v += 10 * pool.filter(c => c.kind === 'rabbit' && c.house === h && !used('rr:' + h).has(c.id)).length;
+          // each extra Doe or Stag beyond the run's own is +40 once the run is made
+          const extra = Math.max(0, cnt('doe', h, 'rx:' + h) - 1) + Math.max(0, cnt('stag', h, 'rx:' + h) - 1);
+          v += 40 * extra * runFrac[single];
+        }
       }
       const d = cnt('doe', h, 'pair:' + h), st = cnt('stag', h, 'pair:' + h);
       const pv = h === s.trump ? 40 : 20;
@@ -36,7 +42,8 @@
     const P = s.players[p], pool = WW.poolOf(s, p);
     return potential(s, P, pool) - potential(s, P, pool.filter(c => c.id !== card.id));
   }
-  function meldStillComing(s) { return WW.cardsLeftToDraw(s) > 0; }
+  function meldStillComing(s) { return !s.meldCounted; }
+  const isTrumpCard = (s, c) => c.house === s.trump;
   // Meld points lost by playing a card off the table before the count (a meld only counts while intact).
   function tableLoss(s, p, card) {
     const P = s.players[p];
@@ -51,7 +58,8 @@
     const legal = WW.legalPlays(s, p);
     if (legal.length === 1) return legal[0].id;
     const meldLeft = meldStillComing(s);
-    const kv = new Map(legal.map(c => [c.id, keepValue(s, p, c, meldLeft) + tableLoss(s, p, c)]));
+    // Never break a meld that is scoring on the table unless forced.
+    const kv = new Map(legal.map(c => { const tl = tableLoss(s, p, c); return [c.id, keepValue(s, p, c, meldLeft) + (tl ? 60 + tl : 0) + (meldLeft && isTrumpCard(s, c) ? 6 + 2 * c.rank : 0)]; }));
     const pool = WW.poolOf(s, p);
     let best = null, bestCost = Infinity;
     const consider = (c, cost) => { cost += s.rng() * 0.01; if (cost < bestCost) { bestCost = cost; best = c; } };
@@ -60,10 +68,19 @@
     const isTrump = c => !isWild(c) && c.house === s.trump;
     const nonTrump = legal.filter(c => !isTrump(c));
     const lowestTrump = () => legal.filter(isTrump).sort((a, b) => a.rank - b.rank || kv.get(a.id) - kv.get(b.id))[0].id;
+    // David: when forced to trump while cards are still being drawn, play what you have the most of
+    // (a duplicate before a single), keeping single run pieces. In the play-out, play the smallest trump
+    // so the high ones are left for the last trick.
+    const forcedTrump = () => {
+      const tr = legal.filter(c => c.house === s.trump);
+      if (!meldLeft) return tr.slice().sort((a, b) => a.rank - b.rank || kv.get(a.id) - kv.get(b.id))[0].id;
+      const copies = c => pool.filter(x => x.kind === c.kind && x.house === c.house).length;
+      return tr.slice().sort((a, b) => copies(b) - copies(a) || kv.get(a.id) - kv.get(b.id) || a.rank - b.rank)[0].id;
+    };
 
     if (!s.trick.length) { // leading: never lead trump unless only trump is left
       // A trump Hunter/Trap is the lowest trump: cheap, but still not led unless only trump is left.
-      if (!nonTrump.length) return lowestTrump();
+      if (!nonTrump.length) return forcedTrump();
       const leadable = nonTrump.filter(c => !(isWild(c) && c.house === s.trump));
       if (!leadable.length) return nonTrump[0].id;
       for (const c of leadable) {
@@ -76,9 +93,9 @@
     // Following: if the only real cards we may play are trump, play a Hunter/Trap if we have one
     // (a trump Hunter/Trap is the cheapest trump and may even win), otherwise the lowest legal trump.
     if (!nonTrump.some(c => !isWild(c))) {
-      const wild = legal.filter(isWild);
+      const wild = legal.filter(c => isWild(c) && c.house !== s.trump);
       if (wild.length) { for (const c of wild) consider(c, kv.get(c.id)); return best.id; }
-      return lowestTrump();
+      return forcedTrump();
     }
     const wIdx = WW.trickWinnerIndex(s.trick, s.trump);
     const w = s.trick[wIdx].card;
