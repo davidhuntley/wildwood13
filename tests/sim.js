@@ -2,7 +2,25 @@
 const WW = require('../engine.js'), AI = require('../ai.js');
 const GAMES = +process.argv[2] || 300;
 let hands = 0, totalScore = 0, maxHands = 0, meldStats = {};
+function auditMeld(s) {
+  for (const P of s.players) {
+    const sum = P.claimed.reduce((a, m) => a + m.points, 0);
+    if (sum !== P.handMeld) throw new Error('handMeld does not match laid melds');
+    for (const m of P.claimed) {
+      const cs = m.cards, k = (m.key || '').split(':')[1];
+      const cnt = (kind, house) => cs.filter(c => c.kind === kind && (house == null || c.house === house)).length;
+      let ok = true;
+      if (m.type === 'run') { const d = m.key.startsWith('run2') ? 2 : 1; ok = WW.ANIMALS.every(a => cnt(a, m.house) === d) && cs.every(c => c.house === m.house); }
+      else if (m.type === 'set') { const d = m.key.startsWith('set2') ? 2 : 1; ok = WW.HOUSES.every(h => cnt(k, h) === d) && cs.length === 4 * d; }
+      else if (m.type === 'pair') ok = cs.length === 2 && cnt('doe', m.house) === 1 && cnt('stag', m.house) === 1;
+      else if (m.type === 'ht') ok = cnt('hunter') === cnt('trap') && cnt('hunter') * 2 === cs.length;
+      else if (m.type === 'rabbit') ok = cs.every(c => c.kind === 'rabbit' && c.house === m.house);
+      if (!ok) throw new Error('invalid meld laid: ' + m.label);
+    }
+  }
+}
 function check(s) {
+  auditMeld(s);
   const all = [];
   for (const P of s.players) all.push(...P.hand, ...P.table, ...P.won);
   all.push(...s.stock, ...s.trick.map(t => t.card)); if (s.trumpCard) all.push(s.trumpCard);

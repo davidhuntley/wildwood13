@@ -193,4 +193,33 @@ t('final deal: winner may take the trump card', () => {
   assert.ok(s.players[1].hand.includes(tc)); assert.equal(s.trumpCard, null); assert.equal(s.stock.length, 0);
   assert.equal(s.phase, 'meld');
 });
+
+t('meld is added to the score as soon as it is laid; trick points at the end of the hand', () => {
+  const s = meldState(run('hollow').concat([C('bear', 'nightwood'), C('bear', 'thicket'), C('bear', 'meadow')]), 'thicket');
+  WW.layMeld(s, 0, 'run1:hollow'); assert.equal(s.players[0].score, 150);
+  WW.layMeld(s, 0, 'set1:bear'); assert.equal(s.players[0].score, 300); assert.equal(s.players[0].handMeld, 300);
+  s.players[0].won = [C('bear', 'hollow'), C('stag', 'meadow'), C('fox', 'meadow')];
+  s.players.forEach(P => { P.hand = []; P.table = []; });
+  WW.endHand(s);
+  assert.equal(s.players[0].score, 320); // 300 meld + 20 trick points, meld not counted twice
+  assert.deepEqual(s.history[0].rows[0], { name: 'P0', meld: 300, tricks: 20, total: 320 });
+});
+t('two Bears alone are not a meld; Bears need all four houses (one card may also be in the run)', () => {
+  const s = meldState(run('hollow').concat([C('bear', 'nightwood'), C('bear', 'meadow')]), 'thicket');
+  assert.equal(optPts(s, 'set1:bear'), undefined);
+  WW.layMeld(s, 0, 'run1:hollow');
+  assert.equal(WW.meldOptions(s, 0).length, 0, 'nothing else to lay');
+  assert.equal(s.players[0].table.length, 5); // the two Bears stay in hand
+  s.players[0].hand.push(C('bear', 'thicket'));
+  assert.equal(optPts(s, 'set1:bear'), 150); // Hollow Bear from the run + Nightwood + Meadow + Thicket
+  WW.layMeld(s, 0, 'set1:bear'); assert.equal(s.players[0].handMeld, 300);
+});
+t('meld points stay after a laid card is played from the table', () => {
+  const s = meldState(set('bear'), 'meadow'); WW.layMeld(s, 0, 'set1:bear');
+  s.phase = 'play'; s.turn = 0; s.trick = [];
+  const tb = s.players[0].table.find(c => c.house === 'thicket');
+  WW.playCard(s, 0, tb.id);
+  assert.equal(s.players[0].handMeld, 150); assert.equal(s.players[0].table.length, 3);
+  assert.ok(s.players[0].claimed[0].ids.includes(tb.id)); // the meld record still lists the played card
+});
 console.log(`\n${passed} tests passed`);

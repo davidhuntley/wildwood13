@@ -93,6 +93,17 @@ table.pts td:last-child{text-align:right;color:var(--gold);white-space:nowrap}
 .loglist{font-size:13px;line-height:1.5;max-height:60vh;overflow:auto}
 .loglist div{border-bottom:1px solid #f4e9d214;padding:2px 0}
 .claimed{font-size:11px;opacity:.8;margin-top:2px}
-@media (max-width:600px){:root{--cw:54px}.backs img{margin-right:-18px}.opp-head{font-size:12px;flex-wrap:wrap}.opp-head .cnt{font-size:11px}.brand{font-size:16px}.opp{min-width:0;padding:5px}.middle{gap:10px}.hand .card{margin-right:calc(var(--cw)*-0.28)}
+@media (max-width:600px){:root{--cw:54px}.score .ml{display:none}.brand{display:none}.backs img{margin-right:-18px}.opp-head{font-size:12px;flex-wrap:wrap}.opp-head .cnt{font-size:11px}.brand{font-size:16px}.opp{min-width:0;padding:5px}.middle{gap:10px}.hand .card{margin-right:calc(var(--cw)*-0.28)}
  .status{font-size:14px}.score{font-size:12px;padding:2px 6px}}
 @media (min-width:900px){:root{--cw:92px}}
+.meld-list{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.mchip{font-size:11px;background:#0006;border:1px solid #e0b35455;border-radius:999px;padding:1px 7px;white-space:nowrap}
+.mchip b{color:var(--gold)}.mchip.total{border-color:var(--gold);font-weight:bold}
+.mgroups{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;align-items:flex-start}
+.mgroup{background:#0004;border:1px solid #e0b35444;border-radius:8px;padding:3px 5px}
+.mhead{font-size:11px;margin-bottom:2px;white-space:nowrap}.mhead b{color:var(--gold)}
+.mgroup .cards{gap:2px;flex-wrap:nowrap}
+.card.xs{width:calc(var(--cw)*0.42);height:calc(var(--cw)*0.588);border-radius:3px}
+.card.gone{opacity:.28;filter:grayscale(.8)}
+.mtotal{font-size:12px;font-weight:bold;color:var(--gold);align-self:center}
+.card .tag{position:absolute;left:0;right:0;bottom:0;background:#000c;color:#f4e9d2;font-size:9px;line-height:1.15;text-align:center;padding:1px 2px;font-family:Arial,sans-serif}

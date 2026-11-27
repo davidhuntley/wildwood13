@@ -5,7 +5,8 @@
   const HI = WW.HOUSE_INFO;
   const ME = 0;
   const AI_NAMES = ['Fern', 'Bramble', 'Hazel'];
-  const SAVE_KEY = 'wildwood13-save-v2';
+  const SAVE_KEY = 'wildwood13-save-v3';
+  const OLD_SAVE_KEY = 'wildwood13-save-v2'; // older saves did not include this hand's meld in the score
   let s = null, nPlayers = 3, timer = null;
   const ui = { showTrick: null, newIds: new Set(), flash: '' };
 
@@ -15,8 +16,11 @@
   }
   function load() {
     try {
-      const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null;
+      let raw = localStorage.getItem(SAVE_KEY), old = false;
+      if (!raw) { raw = localStorage.getItem(OLD_SAVE_KEY); old = true; }
+      if (!raw) return null;
       const g = JSON.parse(raw, (k, v) => (v && v.__set) ? new Set(v.__set) : v);
+      if (old && g.phase !== 'handover' && g.phase !== 'gameover') g.players.forEach(P => { P.score += P.handMeld; });
       g.rng = Math.random; return g.phase && g.phase !== 'gameover' ? g : null;
     } catch (e) { return null; }
   }
@@ -35,6 +39,46 @@
   }
   const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   const pname = p => p === ME ? 'You' : s.players[p].name;
+  const trickPts = P => P.won.filter(WW.isCounter).length * 10;
+  // Every meld laid this hand with its points. It stays listed even after its cards are played from the table.
+  function meldListEl(P) {
+    const d = document.createElement('div'); d.className = 'meld-list';
+    if (!P.claimed.length) return d;
+    d.innerHTML = P.claimed.map(m => `<span class="mchip">${esc(m.label)} <b>${m.points}</b></span>`).join('') +
+      `<span class="mchip total">= ${P.handMeld}</span>`;
+    return d;
+  }
+  const SET_SHORT = { fox: 'Foxes', doe: 'Does', stag: 'Stags', wolf: 'Wolves', bear: 'Bears' };
+  function meldShort(m) {
+    const k = m.key || '';
+    if (m.type === 'run') return k.startsWith('run2') ? 'Dbl run' : 'Run';
+    if (m.type === 'rabbit') return 'Run+';
+    if (m.type === 'set') return (k.startsWith('set2') ? '2x ' : '') + SET_SHORT[k.split(':')[1]];
+    if (m.type === 'pair') return 'Doe&Stag';
+    return 'H&T';
+  }
+  // Which laid melds each table card belongs to (a card can be in several kinds of meld).
+  function tagsFor(P, id) { return P.claimed.filter(m => m.ids.includes(id)).map(meldShort); }
+  // Opponent view: each meld with its cards; cards since played into a trick are faded.
+  function meldGroupsEl(P) {
+    const wrap = document.createElement('div'); wrap.className = 'mgroups';
+    if (!P.claimed.length) return wrap;
+    const onTable = new Set(P.table.map(c => c.id));
+    for (const m of P.claimed) {
+      const g = document.createElement('div'); g.className = 'mgroup';
+      g.innerHTML = `<div class="mhead">${esc(m.label)} <b>${m.points}</b></div>`;
+      const cs = document.createElement('div'); cs.className = 'cards';
+      for (const c of (m.cards || [])) {
+        const gone = !onTable.has(c.id);
+        const el = cardEl(c, 'xs' + (gone ? ' gone' : ''));
+        if (gone) el.title = WW.cardName(c) + ' (already played in a trick; points were scored when laid)';
+        cs.appendChild(el);
+      }
+      g.appendChild(cs); wrap.appendChild(g);
+    }
+    const t = document.createElement('div'); t.className = 'mtotal'; t.textContent = `Meld this hand = ${P.handMeld}`; wrap.appendChild(t);
+    return wrap;
+  }
 
   // ---------- modal ----------
   function openModal(html, onReady) {
@@ -51,17 +95,17 @@
     if (!s) return;
     const active = s.phase === 'play' ? s.turn : s.phase === 'meld' ? s.meldTurn : s.phase === 'choose' ? s.chooser : null;
     // scores
-    $('scores').innerHTML = s.players.map((P, i) => `<div class="score ${i === active ? 'turn' : ''}">${esc(i === ME ? 'You' : P.name)}${(s.phase === 'play' || s.phase === 'meld') && i === s.leader ? ' <span title="Leads this trick" style="color:var(--gold)">&#9733;</span>' : ''} <b>${P.score.toLocaleString()}</b>${P.handMeld && s.phase !== 'handover' && s.phase !== 'gameover' ? ` <span style="opacity:.7">+${P.handMeld}</span>` : ''}</div>`).join('');
+    $('scores').innerHTML = s.players.map((P, i) => `<div class="score ${i === active ? 'turn' : ''}">${esc(i === ME ? 'You' : P.name)}${(s.phase === 'play' || s.phase === 'meld') && i === s.leader ? ' <span title="Leads this trick" style="color:var(--gold)">&#9733;</span>' : ''} <b>${P.score.toLocaleString()}</b>${P.handMeld && s.phase !== 'handover' && s.phase !== 'gameover' ? ` <span class="ml" style="opacity:.7">(+${P.handMeld} meld)</span>` : ''}</div>`).join('');
     // opponents
     const opp = $('opponents'); opp.innerHTML = '';
     for (let i = 1; i < s.n; i++) {
       const P = s.players[i];
       const d = document.createElement('div'); d.className = 'opp' + (i === active ? ' turn' : '');
-      d.innerHTML = `<div class="opp-head"><b>${esc(P.name)}${i === s.dealer ? ' <span class="cnt">(dealer)</span>' : ''}</b><span class="cnt">${P.hand.length} in hand · meld ${P.handMeld}</span></div>`;
+      d.innerHTML = `<div class="opp-head"><b>${esc(P.name)}${i === s.dealer ? ' <span class="cnt">(dealer)</span>' : ''}</b><span class="cnt">${P.hand.length} in hand · meld this hand ${P.handMeld} · trick pts ${trickPts(P)}</span></div>`;
       const backs = document.createElement('div'); backs.className = 'backs';
       for (let k = 0; k < P.hand.length; k++) { const im = document.createElement('img'); im.src = 'img/card_back.webp'; im.alt = ''; backs.appendChild(im); }
       d.appendChild(backs);
-      if (P.table.length) { const t = document.createElement('div'); t.className = 'cards'; sortCards(P.table).forEach(c => t.appendChild(cardEl(c, 'sm'))); d.appendChild(t); }
+      d.appendChild(meldGroupsEl(P));
       opp.appendChild(d);
     }
     // deck + trump
@@ -84,13 +128,14 @@
     // me
     const P = s.players[ME];
     $('meName').innerHTML = `<b>${esc(P.name)}</b>${s.dealer === ME ? ' (dealer)' : ''}`;
-    $('meMeld').textContent = `Meld this hand: ${P.handMeld} · Tricks: ${P.won.filter(WW.isCounter).length * 10}`;
+    $('meMeld').textContent = `Meld this hand: ${P.handMeld} · Trick pts: ${trickPts(P)} (added at end of hand)`;
+    const ml = $('myMelds'); ml.innerHTML = ''; ml.appendChild(meldListEl(P));
     const myTurn = s.phase === 'play' && s.turn === ME && !ui.showTrick;
     const legal = myTurn ? new Set(WW.legalPlays(s, ME).map(c => c.id)) : new Set();
     const hand = $('myHand'), tab = $('myTable'); hand.innerHTML = ''; tab.innerHTML = '';
     hand.classList.toggle('myturn', myTurn); tab.classList.toggle('myturn', myTurn);
     for (const c of sortCards(P.hand)) hand.appendChild(cardEl(c, (legal.has(c.id) ? 'legal ' : '') + (ui.newIds.has(c.id) ? 'new' : '')));
-    for (const c of sortCards(P.table)) tab.appendChild(cardEl(c, 'sm' + (legal.has(c.id) ? ' legal' : '')));
+    for (const c of sortCards(P.table)) { const el = cardEl(c, 'sm' + (legal.has(c.id) ? ' legal' : '')); const tg = document.createElement('div'); tg.className = 'tag'; tg.textContent = tagsFor(P, c.id).join(' · '); el.appendChild(tg); tab.appendChild(el); }
     tab.parentElement.querySelector('.row-label').style.display = P.table.length ? '' : 'none';
     const meldTurn = s.phase === 'meld' && s.meldTurn === ME;
     $('meldBtn').hidden = !meldTurn;

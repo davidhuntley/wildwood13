@@ -55,6 +55,7 @@
         <button id="logBtn" class="ghost small">Log</button>
       </div>
     </div>
+    <div id="myMelds"></div>
     <div class="row-label">On the table (still playable)</div>
     <div id="myTable" class="cards table-cards"></div>
     <div id="myHand" class="cards hand"></div>
@@ -84,7 +85,7 @@
   <h3>Drawing</h3>
   <p>After each trick, everyone draws one card, starting with the trick winner and going clockwise. On the last deal, the winner chooses the top card or the face-up trump card. When the deck is gone, play out your remaining cards.</p>
   <h3>Meld</h3>
-  <p>After each draw, before the next trick, each player may lay melds face up. They score right away and stay on the table, where you can still play them in tricks. A card can count in more than one kind of meld.</p>
+  <p>After each draw, before the next trick, each player may lay melds face up. Meld points are added to your score as soon as you lay them. The cards stay on the table, where you can still play them in tricks; the points stay even after those cards are played. A card can count in more than one kind of meld. Each player's melds for the hand are listed under their cards.</p>
   <table class="pts">
     <tr><td>Run (Bear, Wolf, Stag, Doe, Fox of one house)</td><td>150</td></tr>
     <tr><td>Double run (two of each)</td><td>1,500</td></tr>
@@ -98,7 +99,7 @@
     <tr><td>Hunter &amp; Trap (any houses): 1 / 2 / 3 / 4 pairs</td><td>40 / 300 / 600 / 900</td></tr>
   </table>
   <h3>Scoring</h3>
-  <p>At the end of each hand, every Stag, Wolf and Bear you won in tricks is worth 10 points (Rabbits score nothing in tricks). The deal passes left. First to <b>5,000</b> wins.</p>
+  <p>At the end of each hand, trick points are added: every Stag, Wolf and Bear you won in tricks is worth 10 points (Rabbits score nothing in tricks). The deal passes left. First to <b>5,000</b> wins.</p>
   <h3>How this app handles unclear spots</h3>
   <ul class="small">
     <li>A led Hunter or Trap sets the led house like any card. It wins if nobody follows its house and nobody plays trump.</li>
@@ -108,6 +109,7 @@
     <li>A meld must use at least one card from your hand. Table cards can join a different kind of meld, but not the same kind twice.</li>
     <li>A double meld scores as a double only when laid all at once. A Rabbit can be added later to a run you've already laid.</li>
     <li>Everyone plays for themselves (no partners).</li>
+    <li>Meld can push you past 5,000 during a hand, but the winner is decided when the hand ends (highest score at or above 5,000).</li>
   </ul>
   </div>
   <button class="primary" data-close>Got it</button>

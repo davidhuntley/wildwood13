@@ -163,7 +163,7 @@
     const rows = [];
     for (const P of s.players) {
       P.handTricks = P.won.filter(isCounter).length * 10;
-      P.score += P.handMeld + P.handTricks;
+      P.score += P.handTricks; // meld was already added to the score when it was laid
       rows.push({ name: P.name, meld: P.handMeld, tricks: P.handTricks, total: P.score });
     }
     s.history.push({ hand: s.handNo, rows });
@@ -253,8 +253,9 @@
     const mark = (f, cs) => { if (!P.used[f]) P.used[f] = new Set(); cs.forEach(c => P.used[f].add(c.id)); };
     if (o.type === 'run') { mark(o.family, o.cards.filter(c => c.kind !== 'rabbit')); mark('rr:' + o.house, o.rabbits); }
     else mark(o.family, o.cards);
-    P.claimed.push({ type: o.type, house: o.house, label: o.label, points: o.points, ids: o.cards.map(c => c.id) });
+    P.claimed.push({ key: o.key, type: o.type, house: o.house, label: o.label, points: o.points, ids: o.cards.map(c => c.id), cards: o.cards.map(c => ({ id: c.id, kind: c.kind, house: c.house, rank: c.rank })) });
     P.handMeld += o.points;
+    P.score += o.points; // meld scores as soon as it is laid; trick points are added at the end of the hand
     log(s, `${P.name} melds ${o.label} for ${o.points}.`);
     return o;
   }
