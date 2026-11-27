@@ -51,15 +51,12 @@
     const lowestTrump = () => legal.filter(isTrump).sort((a, b) => a.rank - b.rank || kv.get(a.id) - kv.get(b.id))[0].id;
 
     if (!s.trick.length) { // leading: never lead trump unless only trump is left
-      const real = nonTrump.filter(c => !isWild(c));
-      if (!real.length) {
-        const wild = legal.filter(isWild);
-        return wild.length ? wild[0].id : lowestTrump();
-      }
-      if (meldLeft) {
-        for (const c of real) consider(c, kv.get(c.id) + (isCounter(c) ? 12 : 0) + c.rank);
-      } else {
-        for (const c of real) consider(c, -c.rank * 4 + (c.rank < 3 ? 5 : 0));
+      // (Hunters/Traps, even of the trump house, are throwaways, not valuable trump.)
+      if (!nonTrump.length) return lowestTrump();
+      for (const c of nonTrump) {
+        if (isWild(c)) consider(c, meldLeft ? kv.get(c.id) + 3 : 6);
+        else if (meldLeft) consider(c, kv.get(c.id) + (isCounter(c) ? 12 : 0) + c.rank);
+        else consider(c, -c.rank * 4 + (c.rank < 3 ? 5 : 0));
       }
       return best.id;
     }
@@ -77,7 +74,7 @@
     for (const c of nonTrump) {
       const k = kv.get(c.id);
       if (isWild(c)) { consider(c, k + 2 + trickPts * 0.6 + (meldLeft ? 0 : 6)); continue; }
-      const wins = WW.ledHouse(s.trick) && WW.beats(c, w, s.trump);
+      const wins = WW.beats(c, w, s.trump, WW.ledHouse(s.trick));
       if (wins) {
         let cost = k - trickPts * 0.6 - (isCounter(c) ? 6 : 0) + c.rank * (last ? 1.5 : 0.4);
         if (!last) cost -= 2;

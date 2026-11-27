@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Wildwood 13</title>
 <meta name="theme-color" content="#2b1d12">
-<link rel="icon" href="img/hunter.webp">
+<link rel="icon" href="img/hunter_of_nightwood.webp">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="setup" class="screen">
   <div class="setup-card">
-    <img class="setup-hero" src="img/hunter.webp" alt="The Hunter">
+    <img class="setup-hero" src="img/hunter_of_nightwood.webp" alt="The Hunter">
     <h1>Wildwood <span>13</span></h1>
     <p class="tag">A forest trick-taking and meld game</p>
     <label>Your name <input id="nameInput" maxlength="14" value="You"></label>
@@ -67,20 +67,20 @@
   <h2>How to play Wildwood 13</h2>
   <div class="rules">
   <h3>The deck (96 cards)</h3>
-  <p>Four houses: <b>Nightwood</b> &#127769;, <b>Thicket</b> &#127827;, <b>Hollow</b> &#127812; and <b>Meadow</b> &#127804;. Each house has four copies of Bear (5), Wolf (4), Stag (3), Doe (2) and Fox (1), plus two Rabbits (no number, lowest). There are also 4 Hunters and 4 Traps with no house.</p>
-  <p>Within a house: Bear &gt; Wolf &gt; Stag &gt; Doe &gt; Fox &gt; Rabbit. Between two identical cards, the one played first wins.</p>
+  <p>Four houses: <b>Nightwood</b> &#127769;, <b>Thicket</b> &#127827;, <b>Hollow</b> &#127812; and <b>Meadow</b> &#127804;. Each house has four copies of Bear (5), Wolf (4), Stag (3), Doe (2) and Fox (1), plus two Rabbits (no number), one Hunter and one Trap.</p>
+  <p>Within a house: Bear &gt; Wolf &gt; Stag &gt; Doe &gt; Fox &gt; Rabbit &gt; Hunter / Trap. Between two identical cards, the one played first wins. A Hunter or Trap never wins a trick, even in trump.</p>
   <h3>Deal and trump</h3>
-  <p>Deal 3-2-3-2-3, so everyone has 13 cards. Turn the next card face up, half under the deck: its house is trump. If it's a Hunter or Trap, it goes back into the middle of the deck and you flip again.</p>
+  <p>Deal 3-2-3-2-3, so everyone has 13 cards. Turn the next card face up, half under the deck: its house is trump. A Hunter or Trap sets trump to its house like any other card.</p>
   <h3>Playing a trick</h3>
-  <p>The player left of the dealer leads, then play goes clockwise.</p>
+  <p>The player left of the dealer leads the first trick. After that, whoever won the last trick leads. Play goes clockwise.</p>
   <ul>
     <li>Follow the house that was led if you can.</li>
     <li>If you can't, you must play trump if you can.</li>
     <li>If you can't do either, play anything.</li>
     <li>You must beat the winning card if you can.</li>
-    <li><b>Hunter or Trap</b>: play it anytime, ignoring these rules. It always loses, so it's a throwaway that saves a card you need for meld.</li>
+    <li><b>Hunter or Trap</b>: it's a card of its house, so it follows suit like any other card. It always loses the trick.</li>
   </ul>
-  <p>The highest trump wins, or the highest card of the led house. The winner takes the trick.</p>
+  <p>The highest trump wins, or the highest card of the led house. The winner takes the trick and leads the next one.</p>
   <h3>Drawing</h3>
   <p>After each trick, everyone draws one card, starting with the trick winner and going clockwise. On the last deal, the winner chooses the top card or the face-up trump card. When the deck is gone, play out your remaining cards.</p>
   <h3>Meld</h3>
@@ -95,13 +95,15 @@
     <tr><td>One Wolf of each house / two of each</td><td>100 / 1,000</td></tr>
     <tr><td>One Bear of each house / two of each</td><td>150 / 1,500</td></tr>
     <tr><td>Doe &amp; Stag of the same house</td><td>20 (40 in trump)</td></tr>
-    <tr><td>Hunter &amp; Trap: 1 / 2 / 3 / 4 pairs</td><td>40 / 300 / 600 / 900</td></tr>
+    <tr><td>Hunter &amp; Trap (any houses): 1 / 2 / 3 / 4 pairs</td><td>40 / 300 / 600 / 900</td></tr>
   </table>
   <h3>Scoring</h3>
   <p>At the end of each hand, every Stag, Wolf and Bear you won in tricks is worth 10 points (Rabbits score nothing in tricks). The deal passes left. First to <b>5,000</b> wins.</p>
   <h3>How this app handles unclear spots</h3>
   <ul class="small">
-    <li>If a Hunter or Trap is led, the next real card played sets the led house. If every card in a trick is a Hunter or Trap, the leader takes it.</li>
+    <li>If a Hunter or Trap is led, its house is the led house, and the highest real card of that house (or the highest trump) wins. If every card in a trick is a Hunter or Trap, the leader takes it.</li>
+    <li>"Must beat if you can" still applies, so you can only play a Hunter or Trap when you can't beat the winning card (it's the lowest card of its house).</li>
+    <li>A Hunter and Trap pair can be from any houses.</li>
     <li>You can meld before the first trick too, and players meld in turn order starting with the leader.</li>
     <li>A meld must use at least one card from your hand. Table cards can join a different kind of meld, but not the same kind twice.</li>
     <li>A double meld scores as a double only when laid all at once. A Rabbit can be added later to a run you've already laid.</li>

@@ -22,15 +22,16 @@
     for (const h of HOUSES) {
       for (const k of ANIMALS) for (let c = 0; c < 4; c++) deck.push({ id: id++, kind: k, house: h, rank: RANK[k] });
       for (let c = 0; c < 2; c++) deck.push({ id: id++, kind: 'rabbit', house: h, rank: 0 });
+      // One Hunter and one Trap per house: lowest cards of the house, they always lose the trick.
+      deck.push({ id: id++, kind: 'hunter', house: h, rank: -1 });
+      deck.push({ id: id++, kind: 'trap', house: h, rank: -1 });
     }
-    for (let c = 0; c < 4; c++) deck.push({ id: id++, kind: 'hunter', house: null, rank: -1 });
-    for (let c = 0; c < 4; c++) deck.push({ id: id++, kind: 'trap', house: null, rank: -1 });
     return deck;
   }
   const isWild = c => c.kind === 'hunter' || c.kind === 'trap';
   const isCounter = c => c.rank >= 3; // Stag, Wolf, Bear
-  const cardName = c => isWild(c) ? KIND_NAME[c.kind] : KIND_NAME[c.kind] + ' of ' + HOUSE_INFO[c.house].name;
-  const cardImg = c => 'img/' + (isWild(c) ? c.kind : c.kind + '_of_' + c.house) + '.webp';
+  const cardName = c => KIND_NAME[c.kind] + ' of ' + HOUSE_INFO[c.house].name;
+  const cardImg = c => 'img/' + c.kind + '_of_' + c.house + '.webp';
 
   function shuffle(a, rng) {
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
@@ -67,14 +68,8 @@
         for (let k = 0; k < packet; k++) p.hand.push(deck.pop());
       }
     }
-    // Turn up trump; Hunter/Trap go back into the middle of the deck and we flip again
-    let t = deck.pop(); s.reflips = 0;
-    while (isWild(t)) {
-      const mid = Math.floor(deck.length / 2);
-      deck.splice(mid, 0, t); s.reflips++;
-      log(s, KIND_NAME[t.kind] + ' turned up for trump - shuffled back into the middle of the deck.');
-      t = deck.pop();
-    }
+    // Turn up trump: any card (Hunters and Traps included) sets trump to its house
+    const t = deck.pop();
     s.trumpCard = t; s.trump = t.house; s.stock = deck; // stock: top = end of array
     s.leader = left(s, s.dealer); s.trick = []; s.lastTrick = null;
     log(s, `Hand ${s.handNo}: ${s.players[s.dealer].name} deals. Trump is ${HOUSE_INFO[s.trump].name} (${cardName(t)}).`);
@@ -94,34 +89,35 @@
   }
 
   // ---------- Trick logic ----------
-  function beats(a, b, trump) {
-    if (isWild(a)) return false;
-    if (isWild(b)) return true;
-    if (a.house === b.house) return a.rank > b.rank; // identical card: first played wins
-    return a.house === trump;
+  // Trick strength: trump beats the led house, which beats anything else. Hunters/Traps never win.
+  function strength(c, trump, led) {
+    if (isWild(c)) return -1;
+    if (c.house === trump) return 200 + c.rank;
+    if (c.house === led) return 100 + c.rank;
+    return 0;
   }
-  function ledHouse(trick) { const r = trick.find(t => !isWild(t.card)); return r ? r.card.house : null; }
+  function beats(a, b, trump, led) { return strength(a, trump, led) > strength(b, trump, led); } // ties: first played wins
+  function ledHouse(trick) { return trick.length ? trick[0].card.house : null; }
   function trickWinnerIndex(trick, trump) {
-    let w = -1;
-    for (let i = 0; i < trick.length; i++) {
-      const c = trick[i].card; if (isWild(c)) continue;
-      if (w < 0 || beats(c, trick[w].card, trump)) w = i;
-    }
-    return w < 0 ? 0 : w; // all Hunters/Traps: the leader takes it
+    const led = ledHouse(trick);
+    let w = 0;
+    for (let i = 1; i < trick.length; i++) if (beats(trick[i].card, trick[w].card, trump, led)) w = i;
+    return w; // if only Hunters/Traps were played, the leader takes it
   }
   function poolOf(s, p) { const P = s.players[p]; return P.hand.concat(P.table); }
   function legalPlays(s, p) {
     const pool = poolOf(s, p);
-    const wild = pool.filter(isWild), real = pool.filter(c => !isWild(c));
     const led = ledHouse(s.trick);
     if (!led) return pool.slice();
     const w = s.trick[trickWinnerIndex(s.trick, s.trump)].card;
-    let cand = real.filter(c => c.house === led);
-    if (!cand.length) cand = real.filter(c => c.house === s.trump);
-    if (!cand.length) cand = real;
-    const beaters = cand.filter(c => beats(c, w, s.trump));
+    let cand = pool.filter(c => c.house === led);
+    if (!cand.length) cand = pool.filter(c => c.house === s.trump);
+    if (!cand.length) cand = pool;
+    // Must beat the winning card if able. Hunters/Traps can never beat anything, so they are only
+    // playable when you can't beat it (same as any other low card).
+    const beaters = cand.filter(c => beats(c, w, s.trump, led));
     if (beaters.length) cand = beaters;
-    return cand.concat(wild);
+    return cand;
   }
   function playCard(s, p, cardId) {
     if (s.phase !== 'play' || s.turn !== p) throw new Error('not your turn');
@@ -189,7 +185,7 @@
     const chosen = [];
     const slots = [];
     for (const sp of specs) {
-      const cand = pool.filter(c => c.kind === sp.kind && c.house === sp.house && !usedSet.has(c.id) && !chosen.includes(c));
+      const cand = pool.filter(c => c.kind === sp.kind && (sp.house == null || c.house === sp.house) && !usedSet.has(c.id) && !chosen.includes(c));
       if (cand.length < sp.count) return null;
       cand.sort((a, b) => (inHand(a) ? 1 : 0) - (inHand(b) ? 1 : 0)); // prefer table cards
       const take = cand.slice(0, sp.count); chosen.push(...take);
@@ -265,6 +261,6 @@
   }
 
   const api = { HOUSES, HOUSE_INFO, ANIMALS, RANK, KIND_NAME, SET_POINTS, HT_POINTS, WIN_SCORE, buildDeck, isWild, isCounter, cardName, cardImg, shuffle, mulberry32,
-    newGame, startHand, nextHand, beginMeldPhase, finishMeld, beats, ledHouse, trickWinnerIndex, legalPlays, playCard, chooseFinal, endHand, meldOptions, layMeld, poolOf, cardsLeftToDraw };
+    strength, newGame, startHand, nextHand, beginMeldPhase, finishMeld, beats, ledHouse, trickWinnerIndex, legalPlays, playCard, chooseFinal, endHand, meldOptions, layMeld, poolOf, cardsLeftToDraw };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WW = api;
 })(typeof window !== 'undefined' ? window : globalThis);

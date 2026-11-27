@@ -5,7 +5,7 @@
   const HI = WW.HOUSE_INFO;
   const ME = 0;
   const AI_NAMES = ['Fern', 'Bramble', 'Hazel'];
-  const SAVE_KEY = 'wildwood13-save-v1';
+  const SAVE_KEY = 'wildwood13-save-v2';
   let s = null, nPlayers = 3, timer = null;
   const ui = { showTrick: null, newIds: new Set(), flash: '' };
 
@@ -25,9 +25,7 @@
   const houseOrder = h => h === s.trump ? -1 : WW.HOUSES.indexOf(h);
   function sortCards(cs) {
     return cs.slice().sort((a, b) => {
-      if (WW.isWild(a) !== WW.isWild(b)) return WW.isWild(a) ? 1 : -1;
-      if (WW.isWild(a)) return a.kind.localeCompare(b.kind);
-      return houseOrder(a.house) - houseOrder(b.house) || b.rank - a.rank;
+      return houseOrder(a.house) - houseOrder(b.house) || b.rank - a.rank || a.kind.localeCompare(b.kind);
     });
   }
   function cardEl(c, cls) {
@@ -53,7 +51,7 @@
     if (!s) return;
     const active = s.phase === 'play' ? s.turn : s.phase === 'meld' ? s.meldTurn : s.phase === 'choose' ? s.chooser : null;
     // scores
-    $('scores').innerHTML = s.players.map((P, i) => `<div class="score ${i === active ? 'turn' : ''}">${esc(i === ME ? 'You' : P.name)} <b>${P.score.toLocaleString()}</b>${P.handMeld && s.phase !== 'handover' && s.phase !== 'gameover' ? ` <span style="opacity:.7">+${P.handMeld}</span>` : ''}</div>`).join('');
+    $('scores').innerHTML = s.players.map((P, i) => `<div class="score ${i === active ? 'turn' : ''}">${esc(i === ME ? 'You' : P.name)}${(s.phase === 'play' || s.phase === 'meld') && i === s.leader ? ' <span title="Leads this trick" style="color:var(--gold)">&#9733;</span>' : ''} <b>${P.score.toLocaleString()}</b>${P.handMeld && s.phase !== 'handover' && s.phase !== 'gameover' ? ` <span style="opacity:.7">+${P.handMeld}</span>` : ''}</div>`).join('');
     // opponents
     const opp = $('opponents'); opp.innerHTML = '';
     for (let i = 1; i < s.n; i++) {
@@ -99,13 +97,13 @@
     // status
     let st = ui.flash;
     if (!st) {
-      if (ui.showTrick) st = `<b>${pname(ui.showTrick.winner)}</b> ${ui.showTrick.winner === ME ? 'win' : 'wins'} the trick`;
+      if (ui.showTrick) st = `<b>${pname(ui.showTrick.winner)}</b> ${ui.showTrick.winner === ME ? 'win the trick and lead' : 'wins the trick and leads'} next`;
       else if (myTurn) {
         const led = WW.ledHouse(s.trick);
-        st = s.trick.length ? `Your turn${led ? ` · ${HI[led].icon} ${HI[led].name} was led` : ''}. Gold cards are legal.` : 'Your lead. Play any card.';
+        st = s.trick.length ? `Your turn${led ? ` · ${HI[led].icon} ${HI[led].name} was led` : ''}. Gold cards are legal.` : (s.lastTrick ? 'You won the last trick, so you lead. Play any card.' : 'Your lead. Play any card.');
       } else if (meldTurn) st = 'Your meld. Lay down melds, then tap <b>Done</b>.';
-      else if (s.phase === 'play') st = `${pname(s.turn)} is thinking...`;
-      else if (s.phase === 'meld') st = `${pname(s.meldTurn)} is checking for meld...`;
+      else if (s.phase === 'play') st = s.trick.length ? `${pname(s.turn)} is thinking...` : `<b>${pname(s.turn)}</b> won the last trick and leads...`;
+      else if (s.phase === 'meld') st = `${pname(s.meldTurn)} is checking for meld... (<b>${pname(s.leader)}</b> ${s.leader === ME ? 'lead' : 'leads'} next)`;
       else if (s.phase === 'choose') st = s.chooser === ME ? 'Last deal: pick the top card or the trump card.' : `${pname(s.chooser)} is choosing the last card...`;
     }
     $('status').innerHTML = st;
