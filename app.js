@@ -149,7 +149,8 @@
     tab.parentElement.querySelector('.row-label').style.display = P.table.length ? '' : 'none';
     const meldTurn = s.phase === 'meld' && s.meldTurn === ME;
     const nOpts = !ui.showTrick && WW.canMeld(s, ME) ? WW.meldOptions(s, ME).length : 0;
-    $('meldBtn').hidden = !nOpts; $('meldBtn').textContent = `Meld (${nOpts})`;
+    const finalMine = s.phase === 'meld' && s.meldTurn === ME && s.finalMeld && !ui.showTrick;
+    $('meldBtn').hidden = !nOpts && !finalMine; $('meldBtn').textContent = nOpts ? `Meld (${nOpts})` : 'Meld';
     // Whenever the game is waiting on you behind a closed pop-up, show a button that moves it forward.
     const act = pendingAction();
     $('actBtn').hidden = !act || !$('modal').hidden; $('actBtn').textContent = act ? act.label : '';

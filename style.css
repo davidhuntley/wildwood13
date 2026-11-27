@@ -115,3 +115,5 @@ table.count td{vertical-align:top;padding:4px 6px}
 table.count .mchip{white-space:normal;display:inline-block;max-width:100%}
 table.count td:nth-child(2){width:100%}
 .opp .mchip,.meld-list .mchip.off{white-space:normal;display:inline-block;max-width:100%}
+.mgroup .mhead{white-space:normal;overflow-wrap:anywhere}
+.mgroups{max-width:100%;overflow:hidden}
