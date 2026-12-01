@@ -51,7 +51,7 @@ input{font:inherit;padding:9px 11px;border-radius:9px;border:1px solid #8a6634;b
 .trump-label{font-size:13px;background:#0006;padding:2px 9px;border-radius:999px}
 .trick{display:flex;gap:6px;align-items:flex-end;min-width:calc(var(--cw)*2.2);justify-content:center;flex-wrap:wrap;
  padding:8px;border-radius:14px;border:2px dashed #f4e9d22a;min-height:calc(var(--cw)*1.4 + 30px)}
-.played{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px}.played.fresh{animation:drop .25s ease-out}
+.played{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px}.played.fresh{animation:drop .375s ease-out}
 .played.win img{box-shadow:0 0 0 3px var(--gold),0 0 18px #e0b354}
 @keyframes drop{from{transform:translateY(-14px);opacity:0}to{transform:none;opacity:1}}
 .status{text-align:center;padding:6px 10px;font-size:16px;min-height:34px;color:#fff7e0}
@@ -62,7 +62,7 @@ input{font:inherit;padding:9px 11px;border-radius:9px;border:1px solid #8a6634;b
 .pill{background:#0006;border-radius:999px;padding:2px 9px;font-size:12px}
 .row-label{font-size:11px;opacity:.6;margin:4px 0 2px;text-transform:uppercase;letter-spacing:1px}
 .cards{display:flex;flex-wrap:wrap;gap:4px;min-height:20px}
-.card{position:relative;width:var(--cw);height:calc(var(--cw)*1.4);border-radius:6px;overflow:hidden;box-shadow:0 2px 6px #000a;background:#222;flex:none;transition:transform .12s, filter .12s}
+.card{position:relative;width:var(--cw);height:calc(var(--cw)*1.4);border-radius:6px;overflow:hidden;box-shadow:0 2px 6px #000a;background:#222;flex:none;transition:transform .18s, filter .18s}
 .card img{width:100%;height:100%;display:block}
 .card.sm{width:calc(var(--cw)*0.56);height:calc(var(--cw)*0.784);border-radius:4px}
 .hand{padding-top:10px}
