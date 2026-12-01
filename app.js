@@ -182,7 +182,7 @@
     if (s.phase === 'handover' || s.phase === 'gameover') return { label: 'Hand scores', run: showHandSummary };
     return null;
   }
-  function later(fn, ms) { clearTimeout(timer); timer = setTimeout(fn, ms); }
+  function later(fn, ms) { clearTimeout(timer); timer = setTimeout(fn, ms); } // callers pass 1.5× the old pauses
   function advance() {
     save(); render();
     if (!s || ui.showTrick) return;
@@ -197,17 +197,17 @@
         WW.finishMeld(s, p);
         if (laid.length) {
           ui.flash = `<b>${esc(s.players[p].name)}</b> melds ${laid.map(o => esc(o.label) + ' (' + o.points + ')').join(', ')}`;
-          save(); render(); later(() => { ui.flash = ''; advance(); }, 1700);
+          save(); render(); later(() => { ui.flash = ''; advance(); }, 2550);
         } else advance();
-      }, 250);
+      }, 375);
     }
     if (s.phase === 'play') {
       if (s.turn === ME) return; // wait for click
-      return later(() => doPlay(s.turn, WWAI.choosePlay(s, s.turn)), 650);
+      return later(() => doPlay(s.turn, WWAI.choosePlay(s, s.turn)), 975);
     }
     if (s.phase === 'choose') {
       if (s.chooser === ME) return openChoose();
-      return later(() => doChoose(s.chooser, WWAI.chooseFinal(s, s.chooser)), 900);
+      return later(() => doChoose(s.chooser, WWAI.chooseFinal(s, s.chooser)), 1350);
     }
     if (s.phase === 'count') return showCount();
     if (s.phase === 'handover' || s.phase === 'gameover') return showHandSummary();
@@ -229,7 +229,7 @@
       ui.showTrick = { cards: trickCards.concat([{ p, card }]), winner: r.winner };
       ui.newIds = new Set(s.players[ME].hand.filter(c => !before.has(c.id) && c.id !== id).map(c => c.id));
       save(); render();
-      later(() => { ui.showTrick = null; advance(); }, 1400);
+      later(() => { ui.showTrick = null; advance(); }, 2100);
     } else advance();
   }
   function doChoose(p, choice) {
@@ -237,7 +237,7 @@
     WW.chooseFinal(s, p, choice);
     ui.newIds = new Set(s.players[ME].hand.filter(c => !before.has(c.id)).map(c => c.id));
     ui.flash = `${p === ME ? 'You take' : esc(s.players[p].name) + ' takes'} the ${choice === 'trump' ? 'trump card' : 'top card'}.`;
-    render(); later(() => { ui.flash = ''; advance(); }, 1200);
+    render(); later(() => { ui.flash = ''; advance(); }, 1800);
   }
 
   // human input
